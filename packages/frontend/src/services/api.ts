@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { User, Patient, Medecin, Service, Consultation, Recette, Depense, Examen, DashboardStats, Bilan, RendezVous } from '../types';
+import type { User, Patient, Medecin, Service, Consultation, Recette, Depense, SortieFonds, ClotureCaisse, Examen, DashboardStats, Bilan, RendezVous } from '../types';
 import { enqueue as enqueueOffline } from '../lib/offlineQueue';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
@@ -175,6 +175,11 @@ export const createDepense = (data: unknown) => api.post<Depense>('/finances/dep
 export const deleteDepense = (id: number) => api.delete(`/finances/depenses/${id}`);
 
 export const getCaisse = () => api.get('/finances/caisse');
+export const getSortiesFonds = (params?: unknown) => api.get<SortieFonds[]>('/finances/sorties-fonds', { params });
+export const createSortieFonds = (data: unknown) => api.post<SortieFonds>('/finances/sorties-fonds', data);
+export const getClotures = () => api.get<ClotureCaisse[]>('/finances/caisse/clotures');
+export const createCloture = (data: unknown) => api.post<ClotureCaisse>('/finances/caisse/cloture', data);
+export const deleteSortieFonds = (id: number) => api.delete(`/finances/sorties-fonds/${id}`);
 export const getBilan = (params?: { annee?: number; mois?: number }) => api.get<Bilan>('/finances/bilan', { params });
 
 export const getExamens = (params?: unknown) => api.get<Examen[]>('/laboratoire', { params });
@@ -299,6 +304,8 @@ export const sendResultatLabo = (examenId: number) => api.post(`/notifications/r
 export const getNotificationLog = (patientId: number) => api.get(`/notifications/log/${patientId}`);
 
 // Print (returns HTML; opens in a new tab via fetch+Blob — no token in URL)
+export const printSortieFonds = (id: number) => authedDownload(`/print/sortie-fonds/${id}`);
+export const printClotureCaisse = (id: number) => authedDownload(`/print/cloture-caisse/${id}`);
 export const printFacture = (id: number) => authedDownload(`/print/facture/${id}`);
 export const previewPrintTemplate = (type: 'facture' | 'ordonnance' | 'labo') => authedDownload(`/print/preview/${type}`);
 export const printOrdonnance = (patientId: number, medecinId?: number) =>
@@ -573,6 +580,8 @@ export const changePassword = (data: { old_password: string; new_password: strin
 // Export CSV (triggers download via fetch+Blob — no token in URL)
 export const exportRecettes = (params?: { debut?: string; fin?: string }) =>
   authedDownload(`/export/recettes?debut=${params?.debut || ''}&fin=${params?.fin || ''}`, 'recettes.csv');
+export const exportSortiesFonds = (params?: { debut?: string; fin?: string }) =>
+  authedDownload(`/export/sorties-fonds?debut=${params?.debut || ''}&fin=${params?.fin || ''}`, 'sorties-fonds.csv');
 export const exportDepenses = (params?: { debut?: string; fin?: string }) =>
   authedDownload(`/export/depenses?debut=${params?.debut || ''}&fin=${params?.fin || ''}`, 'depenses.csv');
 export const exportPatients = () => authedDownload('/export/patients', 'patients.csv');

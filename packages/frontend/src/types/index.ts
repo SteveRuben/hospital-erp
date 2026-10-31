@@ -129,6 +129,33 @@ export interface Depense {
   date_depense: string;
 }
 
+export interface SortieFonds {
+  id: number;
+  montant: number;
+  motif: string;
+  beneficiaire?: string;
+  description?: string;
+  date_sortie: string;
+  depense_id?: number | null;
+  auteur_nom?: string;
+  auteur_prenom?: string;
+}
+
+export interface ClotureCaisse {
+  id: number;
+  date_cloture: string;
+  report: number;
+  recettes: number;
+  depenses: number;
+  sorties: number;
+  solde_theorique: number;
+  solde_compte: number;
+  ecart: number;
+  commentaire?: string;
+  auteur_nom?: string;
+  auteur_prenom?: string;
+}
+
 export interface Examen {
   id: number;
   patient_id: number;
@@ -145,7 +172,7 @@ export interface DashboardStats {
   consultations: { aujourdhui: number };
   examens?: { en_attente_resultat: number };
   caisse: {
-    jour: { recettes: number; depenses: number; solde: number };
+    jour: { recettes: number; depenses: number; sorties?: number; solde: number };
     mois: { recettes: number; depenses: number; solde: number; month: string };
   };
   servicesActifs: Array<{ nom: string; nb_consultations: number }>;

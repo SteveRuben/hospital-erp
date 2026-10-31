@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
+import { facilityScope } from '../services/facility-scope.js';
 
 const router = Router();
 
@@ -96,6 +97,39 @@ router.get('/depenses', authenticate, authorize('admin', 'comptable'), async (re
     );
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename=depenses.csv');
+    res.send(csv);
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
+// Export sorties de fonds (hors annulées)
+router.get('/sorties-fonds', authenticate, authorize('admin', 'comptable'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { debut, fin } = req.query;
+    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+    const where: Prisma.SortieFondsWhereInput = { OR: [{ annulee: false }, { annulee: null }] };
+    if (scope.kind === 'restricted') where.facilityId = scope.facilityId;
+    if (debut || fin) {
+      const range: Prisma.DateTimeFilter = {};
+      if (debut) range.gte = new Date(String(debut));
+      if (fin) range.lte = new Date(String(fin));
+      where.dateSortie = range;
+    }
+    const rows = await prisma.sortieFonds.findMany({ where, orderBy: { dateSortie: 'desc' } });
+    const mapped = rows.map(r => ({
+      date_sortie: r.dateSortie,
+      motif: r.motif,
+      beneficiaire: r.beneficiaire,
+      montant: r.montant,
+      depense: r.depenseId ? 'oui' : 'non',
+      description: r.description,
+    }));
+    const csv = toCsv(
+      ['Date', 'Motif', 'Bénéficiaire', 'Montant', 'Dépense', 'Description'],
+      mapped,
+      ['date_sortie', 'motif', 'beneficiaire', 'montant', 'depense', 'description']
+    );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename=sorties-fonds.csv');
     res.send(csv);
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });

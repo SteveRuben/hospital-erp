@@ -163,6 +163,7 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
       depensesJour,
       recettesMois,
       depensesMois,
+      sortiesJour,
       servicesActifs,
       medecinsActifs,
       examensEnAttente,
@@ -178,6 +179,7 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
       prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM depenses WHERE date_depense = ${today}::date`,
       prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM recettes WHERE date_recette >= ${startOfMonth}::date AND date_recette < ${endOfMonth}::date`,
       prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM depenses WHERE date_depense >= ${startOfMonth}::date AND date_depense < ${endOfMonth}::date`,
+      prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM sorties_fonds WHERE date_sortie = ${today}::date AND (annulee = FALSE OR annulee IS NULL) AND depense_id IS NULL`,
       prisma.$queryRaw<Array<{ nom: string; nb_consultations: bigint }>>`
         SELECT s.nom, COUNT(c.id)::bigint AS nb_consultations
         FROM services s
@@ -211,7 +213,8 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
         jour: {
           recettes: parseFloat(recettesJour[0]?.total ?? '0'),
           depenses: parseFloat(depensesJour[0]?.total ?? '0'),
-          solde: parseFloat(recettesJour[0]?.total ?? '0') - parseFloat(depensesJour[0]?.total ?? '0'),
+          sorties: parseFloat(sortiesJour[0]?.total ?? '0'),
+          solde: parseFloat(recettesJour[0]?.total ?? '0') - parseFloat(depensesJour[0]?.total ?? '0') - parseFloat(sortiesJour[0]?.total ?? '0'),
         },
         mois: {
           recettes: parseFloat(recettesMois[0]?.total ?? '0'),

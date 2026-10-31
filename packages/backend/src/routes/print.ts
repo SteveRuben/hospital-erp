@@ -1,9 +1,10 @@
 import { Router, Request } from 'express';
 import { prisma } from '../config/db.js';
-import { authenticate, AuthRequest } from '../middleware/auth.js';
+import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { generateFactureHtml, generateOrdonnanceHtml, generateResultatLaboHtml, generateResumeSortieHtml, generateFicheTransmissionHtml, loadEstablishment } from '../services/print.js';
+import { generateFactureHtml, generateSortieFondsHtml, generateClotureCaisseHtml, generateOrdonnanceHtml, generateResultatLaboHtml, generateResumeSortieHtml, generateFicheTransmissionHtml, loadEstablishment } from '../services/print.js';
 import { canAccessPatient } from '../services/access-control.js';
+import { facilityScope } from '../services/facility-scope.js';
 
 const router = Router();
 
@@ -32,6 +33,63 @@ router.get('/facture/:id', authenticate, asyncHandler(async (req, res) => {
     loadEstablishment(),
   ]);
   const html = generateFactureHtml({ ...facture[0], lignes, paiements }, est, originOf(req));
+  res.setHeader('Content-Type', 'text/html');
+  res.send(html);
+}));
+
+// Print bon de sortie de fonds
+router.get('/sortie-fonds/:id', authenticate, authorize('admin', 'comptable'), asyncHandler(async (req: AuthRequest, res) => {
+  const id = Number(req.params.id);
+  const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+  const sortie = await prisma.sortieFonds.findUnique({ where: { id } });
+  if (!sortie || (scope.kind === 'restricted' && sortie.facilityId !== scope.facilityId)) {
+    res.status(404).json({ error: 'Sortie de fonds non trouvée' });
+    return;
+  }
+  const [auteur, est] = await Promise.all([
+    sortie.createdBy ? prisma.user.findUnique({ where: { id: sortie.createdBy }, select: { nom: true, prenom: true } }) : null,
+    loadEstablishment(),
+  ]);
+  const html = generateSortieFondsHtml({
+    id: sortie.id,
+    date_sortie: sortie.dateSortie.toISOString(),
+    montant: Number(sortie.montant),
+    motif: sortie.motif,
+    beneficiaire: sortie.beneficiaire,
+    description: sortie.description,
+    est_depense: sortie.depenseId !== null,
+    auteur: [auteur?.prenom, auteur?.nom].filter(Boolean).join(' '),
+  }, est, originOf(req));
+  res.setHeader('Content-Type', 'text/html');
+  res.send(html);
+}));
+
+// Print clôture de caisse
+router.get('/cloture-caisse/:id', authenticate, authorize('admin', 'comptable'), asyncHandler(async (req: AuthRequest, res) => {
+  const id = Number(req.params.id);
+  const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+  const c = await prisma.clotureCaisse.findUnique({ where: { id } });
+  if (!c || (scope.kind === 'restricted' && c.facilityId !== scope.facilityId)) {
+    res.status(404).json({ error: 'Clôture non trouvée' });
+    return;
+  }
+  const [auteur, est] = await Promise.all([
+    c.createdBy ? prisma.user.findUnique({ where: { id: c.createdBy }, select: { nom: true, prenom: true } }) : null,
+    loadEstablishment(),
+  ]);
+  const html = generateClotureCaisseHtml({
+    id: c.id,
+    date_cloture: c.dateCloture.toISOString(),
+    report: Number(c.report),
+    recettes: Number(c.recettes),
+    depenses: Number(c.depenses),
+    sorties: Number(c.sorties),
+    solde_theorique: Number(c.soldeTheorique),
+    solde_compte: Number(c.soldeCompte),
+    ecart: Number(c.ecart),
+    commentaire: c.commentaire,
+    auteur: [auteur?.prenom, auteur?.nom].filter(Boolean).join(' '),
+  }, est, originOf(req));
   res.setHeader('Content-Type', 'text/html');
   res.send(html);
 }));

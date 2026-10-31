@@ -149,6 +149,7 @@ export interface DashboardStats {
     jour: {
       recettes: number;
       depenses: number;
+      sorties: number;
       solde: number;
     };
     mois: {

@@ -110,6 +110,21 @@ export const createDepenseSchema = z.object({
   date_depense: z.string().optional().nullable(),
 });
 
+export const createSortieFondsSchema = z.object({
+  montant: numeric(z.number().positive().max(999999999)),
+  motif: z.string().min(1).max(100).trim(),
+  beneficiaire: z.string().max(150).trim().optional().nullable(),
+  description: z.string().max(500).trim().optional().nullable(),
+  date_sortie: z.string().optional().nullable(),
+  est_depense: z.boolean().optional(),
+  type_depense: z.string().max(100).trim().optional().nullable(),
+}).refine(d => !d.est_depense || !!d.type_depense, { message: 'Type de dépense requis', path: ['type_depense'] });
+
+export const createClotureCaisseSchema = z.object({
+  solde_compte: numeric(z.number().min(0).max(999999999)),
+  commentaire: z.string().max(500).trim().optional().nullable(),
+});
+
 export const createAllergieSchema = z.object({
   patient_id: numeric(z.number().int().positive()),
   allergene: z.string().min(1).max(200).trim(),

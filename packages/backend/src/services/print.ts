@@ -201,6 +201,88 @@ ${renderFooter(est, est.piedFacture)}
 </body></html>`;
 };
 
+/**
+ * Bon de sortie de fonds (caisse). Réutilise l'en-tête et le pied de page de
+ * la facture : c'est un document comptable, et cela évite un réglage de plus.
+ */
+export const generateSortieFondsHtml = (
+  data: {
+    id: number; date_sortie: string; montant: number; motif: string;
+    beneficiaire: string | null; description: string | null;
+    est_depense: boolean; auteur: string;
+  },
+  est: Establishment,
+  serverOrigin = '',
+): string => {
+  const accent = accentFor(est.theme);
+  const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
+  const dev = escapeHtml(est.devise);
+  const row = (label: string, value: string) => `<tr><td style="width:35%;color:#525252">${label}</td><td>${value}</td></tr>`;
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Bon de sortie de fonds N° ${data.id}</title>
+<style>${SHARED_STYLE}</style></head><body>
+${renderHeader(est, serverOrigin, est.enteteFacture, accent)}
+<h2 style="margin:0">Bon de sortie de fonds N° ${data.id}</h2>
+<p style="margin:0.25rem 0 0;font-size:0.875rem">Date : ${new Date(data.date_sortie).toLocaleDateString('fr-FR')}</p>
+<table><tbody>
+${row('Montant', `<span class="total">${fmt(data.montant)} ${dev}</span>`)}
+${row('Motif', escapeHtml(data.motif) + (data.est_depense ? ' (dépense)' : ''))}
+${row('Bénéficiaire', escapeHtml(data.beneficiaire) || '—')}
+${row('Description', escapeHtml(data.description) || '—')}
+${row('Saisi par', escapeHtml(data.auteur) || '—')}
+</tbody></table>
+<div style="display:flex;justify-content:space-between;margin-top:3rem">
+  <div style="width:42%;border-top:1px solid #161616;padding-top:0.25rem;font-size:0.8125rem">Le caissier</div>
+  <div style="width:42%;border-top:1px solid #161616;padding-top:0.25rem;font-size:0.8125rem">Le bénéficiaire</div>
+</div>
+${renderFooter(est, est.piedFacture)}
+</body></html>`;
+};
+
+/**
+ * Bon de clôture de caisse : récapitulatif du jour, espèces comptées, écart.
+ * Même en-tête/pied que la facture (document comptable).
+ */
+export const generateClotureCaisseHtml = (
+  data: {
+    id: number; date_cloture: string; report: number; recettes: number; depenses: number;
+    sorties: number; solde_theorique: number; solde_compte: number; ecart: number;
+    commentaire: string | null; auteur: string;
+  },
+  est: Establishment,
+  serverOrigin = '',
+): string => {
+  const accent = accentFor(est.theme);
+  const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
+  const dev = escapeHtml(est.devise);
+  const row = (label: string, value: string, bold = false) =>
+    `<tr><td style="width:55%;color:#525252${bold ? ';font-weight:600' : ''}">${label}</td><td style="text-align:right${bold ? ';font-weight:600' : ''}">${value}</td></tr>`;
+  const ecartColor = data.ecart === 0 ? '#161616' : '#da1e28';
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Clôture de caisse ${new Date(data.date_cloture).toLocaleDateString('fr-FR')}</title>
+<style>${SHARED_STYLE}</style></head><body>
+${renderHeader(est, serverOrigin, est.enteteFacture, accent)}
+<h2 style="margin:0">Clôture de caisse N° ${data.id}</h2>
+<p style="margin:0.25rem 0 0;font-size:0.875rem">Journée du ${new Date(data.date_cloture).toLocaleDateString('fr-FR')}</p>
+<table><tbody>
+${row('Report d\'ouverture', `${fmt(data.report)} ${dev}`)}
+${row('+ Recettes en espèces', `${fmt(data.recettes)} ${dev}`)}
+${row('− Dépenses', `${fmt(data.depenses)} ${dev}`)}
+${row('− Sorties de fonds', `${fmt(data.sorties)} ${dev}`)}
+${row('Solde théorique', `${fmt(data.solde_theorique)} ${dev}`, true)}
+${row('Espèces comptées', `${fmt(data.solde_compte)} ${dev}`, true)}
+<tr><td style="width:55%;font-weight:600">Écart</td><td style="text-align:right;font-weight:600;color:${ecartColor}">${fmt(data.ecart)} ${dev}</td></tr>
+</tbody></table>
+${data.commentaire ? `<p><strong>Commentaire :</strong> ${escapeHtml(data.commentaire)}</p>` : ''}
+<p style="font-size:0.875rem">Clôturée par : ${escapeHtml(data.auteur) || '—'}</p>
+<div style="display:flex;justify-content:space-between;margin-top:3rem">
+  <div style="width:42%;border-top:1px solid #161616;padding-top:0.25rem;font-size:0.8125rem">Le caissier</div>
+  <div style="width:42%;border-top:1px solid #161616;padding-top:0.25rem;font-size:0.8125rem">Le responsable</div>
+</div>
+${renderFooter(est, est.piedFacture)}
+</body></html>`;
+};
+
 export const generateOrdonnanceHtml = (
   data: {
     patient_nom: string; patient_prenom: string; medecin_nom: string; medecin_prenom: string;

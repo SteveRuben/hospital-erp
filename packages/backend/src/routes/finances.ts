@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
-import { validate, createRecetteSchema, createDepenseSchema } from '../middleware/validation.js';
+import { validate, createRecetteSchema, createDepenseSchema, createSortieFondsSchema, createClotureCaisseSchema } from '../middleware/validation.js';
 import { auditCreate, auditDelete } from '../services/audit.js';
 import { facilityScope } from '../services/facility-scope.js';
 import { Prisma } from '@prisma/client';
@@ -126,28 +126,198 @@ router.delete('/depenses/:id', authenticate, authorize('admin'), async (req: Aut
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
-// Caisse — exclude annulled records
-router.get('/caisse', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+// Sorties de fonds — espèces retirées de la caisse (versement banque, remise
+// au directeur...). Ce n'est pas une charge : exclu du bilan, déduit du solde caisse.
+router.get('/sorties-fonds', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const today = new Date().toISOString().split('T')[0];
-    const [recettesAgg] = await prisma.$queryRaw<Array<{ total: string | number }>>`
-      SELECT COALESCE(SUM(montant), 0) as total
-      FROM recettes
-      WHERE date_recette = ${today}::date
-        AND mode_paiement = 'especes'
-        AND (annulee = FALSE OR annulee IS NULL)
+    const { date_debut, date_fin, inclure_annulees } = req.query;
+    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+    const filters: Prisma.Sql[] = [Prisma.sql`1=1`];
+    if (scope.kind === 'restricted') filters.push(Prisma.sql`s.facility_id = ${scope.facilityId}`);
+    if (!inclure_annulees) filters.push(Prisma.sql`(s.annulee = FALSE OR s.annulee IS NULL)`);
+    if (date_debut) filters.push(Prisma.sql`s.date_sortie >= ${String(date_debut)}::date`);
+    if (date_fin) filters.push(Prisma.sql`s.date_sortie <= ${String(date_fin)}::date`);
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT s.*, u.nom as auteur_nom, u.prenom as auteur_prenom
+      FROM sorties_fonds s
+      LEFT JOIN users u ON s.created_by = u.id
+      WHERE ${Prisma.join(filters, ' AND ')}
+      ORDER BY s.date_sortie DESC, s.id DESC
     `;
-    const [depensesAgg] = await prisma.$queryRaw<Array<{ total: string | number }>>`
-      SELECT COALESCE(SUM(montant), 0) as total
-      FROM depenses
-      WHERE date_depense = ${today}::date
-        AND (annulee = FALSE OR annulee IS NULL)
-    `;
-    const recettes = Number(recettesAgg.total);
-    const depenses = Number(depensesAgg.total);
-    res.json({ date: today, recettes, depenses, solde: recettes - depenses });
+    res.json(rows);
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
+
+router.post('/sorties-fonds', authenticate, authorize('admin', 'comptable'), validate(createSortieFondsSchema), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { montant, motif, beneficiaire, description, date_sortie, est_depense, type_depense } = req.body;
+    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+    // Garde-fou : on ne sort pas plus d'espèces qu'il n'y en a en caisse.
+    const { solde } = await computeCaisseJour(scope);
+    if (Number(montant) > solde) {
+      res.status(400).json({ error: `Solde de caisse insuffisant (${solde} XAF disponibles)` });
+      return;
+    }
+    const dateSortie = date_sortie ? new Date(date_sortie) : new Date();
+    const facilityData = scope.kind === 'restricted' ? { facilityId: scope.facilityId } : {};
+    // Une sortie qui est une charge crée la dépense liée dans la même transaction.
+    const created = await prisma.$transaction(async (tx) => {
+      const depense = est_depense
+        ? await tx.depense.create({
+            data: {
+              typeDepense: type_depense,
+              nature: motif,
+              montant,
+              fournisseur: beneficiaire ?? null,
+              description: description ?? null,
+              dateDepense: dateSortie,
+              ...facilityData,
+            },
+          })
+        : null;
+      return tx.sortieFonds.create({
+        data: {
+          montant,
+          motif,
+          beneficiaire: beneficiaire ?? null,
+          description: description ?? null,
+          dateSortie,
+          createdBy: req.user!.id,
+          depenseId: depense?.id ?? null,
+          ...facilityData,
+        },
+      });
+    });
+    auditCreate(req.user!.id, 'sorties_fonds', created.id, `Sortie de fonds ${motif}: ${montant} XAF${est_depense ? ' (dépense)' : ''}`);
+    res.status(201).json(created);
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
+router.delete('/sorties-fonds/:id', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    // SECURITY: Soft-delete via annulation (comptabilité exige conservation des écritures)
+    const id = Number(req.params.id);
+    const existing = await prisma.sortieFonds.findUnique({ where: { id }, select: { id: true, annulee: true, depenseId: true } });
+    if (!existing) { res.status(404).json({ error: 'Sortie de fonds non trouvée' }); return; }
+    if (existing.annulee) { res.status(400).json({ error: 'Sortie de fonds déjà annulée' }); return; }
+    const annulation = { annulee: true, dateAnnulation: new Date(), annuleePar: req.user!.id };
+    await prisma.$transaction([
+      prisma.sortieFonds.update({ where: { id }, data: annulation }),
+      ...(existing.depenseId ? [prisma.depense.update({ where: { id: existing.depenseId }, data: annulation })] : []),
+    ]);
+    auditDelete(req.user!.id, 'sorties_fonds', id, 'Sortie de fonds annulée (contre-passation)');
+    res.json({ message: 'Sortie de fonds annulée (contre-passation)' });
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
+// Mouvements d'espèces sur des plages de dates (hors annulées). Les sorties
+// liées à une dépense sont exclues : la dépense réduit déjà la caisse.
+async function sumMouvements(scope: ReturnType<typeof facilityScope>, recetteDates: Prisma.Sql, depenseDates: Prisma.Sql, sortieDates: Prisma.Sql) {
+  const facilityClause = scope.kind === 'restricted'
+    ? Prisma.sql`AND facility_id = ${scope.facilityId}`
+    : Prisma.empty;
+  const [r] = await prisma.$queryRaw<Array<{ total: string | number }>>`
+    SELECT COALESCE(SUM(montant), 0) as total FROM recettes
+    WHERE ${recetteDates} AND mode_paiement = 'especes' AND (annulee = FALSE OR annulee IS NULL) ${facilityClause}`;
+  const [d] = await prisma.$queryRaw<Array<{ total: string | number }>>`
+    SELECT COALESCE(SUM(montant), 0) as total FROM depenses
+    WHERE ${depenseDates} AND (annulee = FALSE OR annulee IS NULL) ${facilityClause}`;
+  const [x] = await prisma.$queryRaw<Array<{ total: string | number }>>`
+    SELECT COALESCE(SUM(montant), 0) as total FROM sorties_fonds
+    WHERE ${sortieDates} AND (annulee = FALSE OR annulee IS NULL) AND depense_id IS NULL ${facilityClause}`;
+  return { recettes: Number(r.total), depenses: Number(d.total), sorties: Number(x.total) };
+}
+
+// Caisse : report (solde compté à la dernière clôture avant aujourd'hui + mouvements depuis)
+// + mouvements du jour.
+async function computeCaisseJour(scope: ReturnType<typeof facilityScope>) {
+  const today = new Date().toISOString().split('T')[0];
+  const clotureFacility = scope.kind === 'restricted'
+    ? Prisma.sql`AND facility_id = ${scope.facilityId}`
+    : Prisma.empty;
+  const [derniere] = await prisma.$queryRaw<Array<{ date_cloture: Date; solde_compte: string | number }>>`
+    SELECT date_cloture, solde_compte FROM clotures_caisse
+    WHERE date_cloture < ${today}::date ${clotureFacility}
+    ORDER BY date_cloture DESC, id DESC LIMIT 1`;
+  const base = derniere ? Number(derniere.solde_compte) : 0;
+  const cutoff = derniere ? new Date(derniere.date_cloture).toISOString().split('T')[0] : '1900-01-01';
+  const avant = await sumMouvements(
+    scope,
+    Prisma.sql`date_recette > ${cutoff}::date AND date_recette < ${today}::date`,
+    Prisma.sql`date_depense > ${cutoff}::date AND date_depense < ${today}::date`,
+    Prisma.sql`date_sortie > ${cutoff}::date AND date_sortie < ${today}::date`,
+  );
+  const report = base + avant.recettes - avant.depenses - avant.sorties;
+  const jour = await sumMouvements(
+    scope,
+    Prisma.sql`date_recette = ${today}::date`,
+    Prisma.sql`date_depense = ${today}::date`,
+    Prisma.sql`date_sortie = ${today}::date`,
+  );
+  return { date: today, report, ...jour, solde: report + jour.recettes - jour.depenses - jour.sorties };
+}
+
+// Caisse — exclude annulled records
+router.get('/caisse', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    res.json(await computeCaisseJour(facilityScope(req.user!, req.headers['x-facility-id'])));
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
+// Clôtures de caisse
+router.get('/caisse/clotures', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+    const facilityClause = scope.kind === 'restricted'
+      ? Prisma.sql`WHERE c.facility_id = ${scope.facilityId}`
+      : Prisma.empty;
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+      SELECT c.*, u.nom as auteur_nom, u.prenom as auteur_prenom
+      FROM clotures_caisse c
+      LEFT JOIN users u ON c.created_by = u.id
+      ${facilityClause}
+      ORDER BY c.date_cloture DESC, c.id DESC
+      LIMIT 100`;
+    res.json(rows);
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
+router.post('/caisse/cloture', authenticate, authorize('admin', 'comptable'), validate(createClotureCaisseSchema), async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { solde_compte, commentaire } = req.body;
+    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+    const c = await computeCaisseJour(scope);
+    const ecart = Number(solde_compte) - c.solde;
+    if (ecart !== 0 && !commentaire) {
+      res.status(400).json({ error: `Écart de ${ecart} XAF : un commentaire est requis` });
+      return;
+    }
+    const facilityId = scope.kind === 'restricted' ? scope.facilityId : null;
+    const dejaFermee = await prisma.clotureCaisse.findFirst({
+      where: { dateCloture: new Date(c.date), facilityId },
+      select: { id: true },
+    });
+    if (dejaFermee) { res.status(409).json({ error: "La caisse est déjà clôturée pour aujourd'hui" }); return; }
+    const created = await prisma.clotureCaisse.create({
+      data: {
+        dateCloture: new Date(c.date),
+        report: c.report,
+        recettes: c.recettes,
+        depenses: c.depenses,
+        sorties: c.sorties,
+        soldeTheorique: c.solde,
+        soldeCompte: solde_compte,
+        ecart,
+        commentaire: commentaire ?? null,
+        createdBy: req.user!.id,
+        ...(facilityId !== null ? { facilityId } : {}),
+      },
+    });
+    auditCreate(req.user!.id, 'clotures_caisse', created.id, `Clôture de caisse ${c.date}: compté ${solde_compte} XAF, écart ${ecart} XAF`);
+    res.status(201).json(created);
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
 
 // Bilan — exclude annulled records
 router.get('/bilan', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
