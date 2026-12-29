@@ -49,3 +49,16 @@ describe('ui minors', () => {
     expect(opts).toContain('Français');
   });
 });
+
+describe('stat numbers stay readable', () => {
+  const css = src('index.css');
+  it.each(['pages/FileAttente.tsx', 'pages/Parcours.tsx', 'pages/Dashboard.tsx', 'pages/Assurances.tsx', 'pages/Finances.tsx'])(
+    '%s colours its counts with the status text tones, not yellow/Bootstrap utilities', (f) => {
+      const t = src(f);
+      expect(t).not.toMatch(/stat-value[^"]*\btext-(warning|success|primary|info|danger)\b/);
+      expect(t).not.toMatch(/\bcolor:\s*'var\(--cds-support-warning/);
+    });
+  it.each(['waiting', 'progress', 'done'])('.stat-value-%s uses the status foreground', (tone) => {
+    expect(css).toMatch(new RegExp(`\\.stat-value-${tone}\\s*\\{[^}]*color:\\s*var\\(--status-${tone}-fg\\)`));
+  });
+});

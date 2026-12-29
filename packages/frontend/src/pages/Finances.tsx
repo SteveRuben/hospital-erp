@@ -120,10 +120,10 @@ export default function Finances() {
 
       {caisse && (
         <div className="grid-4 mb-3">
-          <div className="tile stat-tile"><div className="stat-value text-success">{fmt(caisse.recettes)}</div><div className="stat-label">Recettes du jour (espèces)</div></div>
-          <div className="tile stat-tile"><div className="stat-value text-danger">{fmt(caisse.depenses)}</div><div className="stat-label">Dépenses du jour</div></div>
-          <div className="tile stat-tile"><div className="stat-value text-warning">{fmt(caisse.sorties)}</div><div className="stat-label">Sorties de fonds du jour</div></div>
-          <div className="tile stat-tile"><div className={`stat-value ${caisse.solde >= 0 ? 'text-success' : 'text-danger'}`}>{fmt(caisse.solde)}</div><div className="stat-label">Solde caisse{caisse.report !== 0 ? ` (dont report ${fmt(caisse.report)})` : ''}</div></div>
+          <div className="tile stat-tile"><div className="stat-value stat-value-done">{fmt(caisse.recettes)}</div><div className="stat-label">Recettes du jour (espèces)</div></div>
+          <div className="tile stat-tile"><div className="stat-value stat-value-urgent">{fmt(caisse.depenses)}</div><div className="stat-label">Dépenses du jour</div></div>
+          <div className="tile stat-tile"><div className="stat-value stat-value-waiting">{fmt(caisse.sorties)}</div><div className="stat-label">Sorties de fonds du jour</div></div>
+          <div className="tile stat-tile"><div className={`stat-value ${caisse.solde >= 0 ? 'stat-value-done' : 'stat-value-urgent'}`}>{fmt(caisse.solde)}</div><div className="stat-label">Solde caisse{caisse.report !== 0 ? ` (dont report ${fmt(caisse.report)})` : ''}</div></div>
         </div>
       )}
 
@@ -178,9 +178,9 @@ export default function Finances() {
 
       {tab === 'bilan' && bilan && (
         <div className="grid-3">
-          <div className="tile stat-tile"><div className="stat-value text-success">{fmt(bilan.totalRecettes)}</div><div className="stat-label">Total Recettes</div></div>
-          <div className="tile stat-tile"><div className="stat-value text-danger">{fmt(bilan.totalDepenses)}</div><div className="stat-label">Total Dépenses</div></div>
-          <div className="tile stat-tile"><div className={`stat-value ${bilan.resultatNet >= 0 ? 'text-success' : 'text-danger'}`}>{fmt(bilan.resultatNet)}</div><div className="stat-label">Résultat Net</div></div>
+          <div className="tile stat-tile"><div className="stat-value stat-value-done">{fmt(bilan.totalRecettes)}</div><div className="stat-label">Total Recettes</div></div>
+          <div className="tile stat-tile"><div className="stat-value stat-value-urgent">{fmt(bilan.totalDepenses)}</div><div className="stat-label">Total Dépenses</div></div>
+          <div className="tile stat-tile"><div className={`stat-value ${bilan.resultatNet >= 0 ? 'stat-value-done' : 'stat-value-urgent'}`}>{fmt(bilan.resultatNet)}</div><div className="stat-label">Résultat Net</div></div>
         </div>
       )}
 

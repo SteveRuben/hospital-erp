@@ -138,8 +138,8 @@ export default function Parcours() {
 
       <div className="grid-3 mb-3">
         <div className="tile stat-tile"><div className="stat-value">{activeCount}</div><div className="stat-label">Patients en cours</div></div>
-        <div className="tile stat-tile"><div className="stat-value text-warning">{stats.triage ?? 0}</div><div className="stat-label">En triage</div></div>
-        <div className="tile stat-tile"><div className="stat-value text-success">{stats.sortie ?? 0}</div><div className="stat-label">Sortis</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-waiting">{stats.triage ?? 0}</div><div className="stat-label">En triage</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-done">{stats.sortie ?? 0}</div><div className="stat-label">Sortis</div></div>
       </div>
 
       <div className="kanban">

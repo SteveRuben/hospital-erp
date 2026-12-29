@@ -66,9 +66,9 @@ export default function FileAttente() {
       <div className="page-header"><h1 className="page-title">File d'attente</h1><button className="btn-primary" onClick={() => setShowModal(true)}><i className="bi bi-plus"></i> Ajouter</button></div>
 
       <div className="grid-3 mb-3">
-        <div className="tile stat-tile"><div className="stat-value" style={{color:'var(--cds-support-warning)'}}>{stats?.enAttente || 0}</div><div className="stat-label">En attente</div></div>
-        <div className="tile stat-tile"><div className="stat-value" style={{color:'var(--cds-interactive)'}}>{stats?.enCours || 0}</div><div className="stat-label">En cours</div></div>
-        <div className="tile stat-tile"><div className="stat-value text-success">{stats?.termines || 0}</div><div className="stat-label">Terminés aujourd'hui</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-waiting">{stats?.enAttente || 0}</div><div className="stat-label">En attente</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-progress">{stats?.enCours || 0}</div><div className="stat-label">En cours</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-done">{stats?.termines || 0}</div><div className="stat-label">Terminés aujourd'hui</div></div>
       </div>
 
       {/* Filter by service */}

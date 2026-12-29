@@ -92,15 +92,15 @@ export default function Assurances() {
           <div className="stat-label">PEC en attente</div>
         </div>
         <div className="tile stat-tile">
-          <div className="stat-value text-info">{totalAccordee}</div>
+          <div className="stat-value stat-value-progress">{totalAccordee}</div>
           <div className="stat-label">PEC accordées</div>
         </div>
         <div className="tile stat-tile">
-          <div className="stat-value text-warning">{fmt(montantARecouvrer)}</div>
+          <div className="stat-value stat-value-waiting">{fmt(montantARecouvrer)}</div>
           <div className="stat-label">À recouvrer</div>
         </div>
         <div className="tile stat-tile">
-          <div className="stat-value text-success">{fmt(montantRecouvre)}</div>
+          <div className="stat-value stat-value-done">{fmt(montantRecouvre)}</div>
           <div className="stat-label">Recouvré</div>
         </div>
       </div>
