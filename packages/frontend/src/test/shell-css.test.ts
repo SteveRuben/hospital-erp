@@ -44,7 +44,7 @@ describe('shell css', () => {
       expect(r).not.toMatch(/outline:\s*none/);
     });
 
-  it.each(['.btn-primary:hover'])('%s follows the hospital theme (no fixed hex)', (sel) => {
+  it.each(['.btn-primary:hover:not(:disabled)'])('%s follows the hospital theme (no fixed hex)', (sel) => {
     const r = rule(sel);
     expect(r, sel).toBeTruthy();
     expect(r).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -96,4 +96,43 @@ describe('shell css', () => {
     expect(r).toMatch(/font-weight:\s*600/);
     expect(r).toContain('var(--cds-ui-01)');
   });
+
+  it('uses a white focus ring inside the dark header (accent ring is under 3:1 there)', () => {
+    expect(rule('.header :focus-visible') ?? '').toMatch(/outline-color:\s*#fff\b/);
+    expect(rule('.header-search input:focus') ?? '').not.toContain('var(--cds-interactive)');
+  });
+
+  it('draws focus rings inset where a scrolling or clipped container would cut them', () => {
+    const r = [...CSS.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .find(([, sels]) => /\.user-menu :focus-visible/.test(sels));
+    expect(r, 'inset focus rule').toBeTruthy();
+    const sels = r![1];
+    for (const s of ['.user-menu :focus-visible', '.sidebar :focus-visible', '.data-table :focus-visible']) expect(sels).toContain(s);
+    expect(r![2]).toMatch(/outline-offset:\s*-2px/);
+  });
+
+  it('does not darken a disabled primary button on hover', () => {
+    expect(rule('.btn-primary:hover')).toBeNull();
+    expect(rule('.btn-primary:hover:not(:disabled)') ?? '').toMatch(/filter:\s*brightness/);
+  });
+
+  it('keeps the impersonation banner one line at the 36px the layout offsets by', () => {
+    const r = rule('.impersonate-banner') ?? '';
+    expect(r).toMatch(/height:\s*36px/);
+    expect(r).toMatch(/flex-wrap:\s*nowrap/);
+    expect(rule('.impersonate-banner-text') ?? '').toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it('keeps nested sidebar icons at their former 0.875rem', () => {
+    expect(rule('.sidebar .nav-link.nav-link-nested i') ?? '').toMatch(/font-size:\s*var\(--text-md\)/);
+  });
+
+  it('tints the accent stat icon with the hospital colour', () => {
+    expect(rule('.stat-icon-accent') ?? '').toContain('var(--cds-interactive)');
+  });
+
+  it('takes the language picker colours from a class, not inline hex', () => {
+    expect(rule('.header-locale') ?? '').toMatch(/color:/);
+  });
 });
+

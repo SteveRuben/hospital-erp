@@ -130,7 +130,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {impersonating && (
         <div className="impersonate-banner">
           <i className="bi bi-eye"></i>
-          Vous visualisez en tant que <strong>{user?.prenom} {user?.nom}</strong> ({user?.role})
+          <span className="impersonate-banner-text">Vous visualisez en tant que <strong>{user?.prenom} {user?.nom}</strong> ({user?.role})</span>
           <button onClick={stopImpersonate} className="banner-action">← Revenir admin</button>
         </div>
       )}

@@ -56,7 +56,7 @@ export function contrast(a: string, b: string): number {
 }
 
 const THEME_KEYS = ['cds-blue', 'medical-green', 'royal-purple', 'coral', 'teal', 'slate'];
-const STATUSES = ['urgent', 'waiting', 'progress', 'done', 'cancelled'];
+const STATUSES = ['urgent', 'waiting', 'progress', 'done', 'cancelled', 'neutral'];
 
 describe('design tokens', () => {
   it('contrast() matches known WCAG values', () => {
@@ -143,4 +143,14 @@ describe('design tokens', () => {
       expect(v[t], `${t} defined`).toBeTruthy();
     }
   });
+
+  it.each(['cds-blue', 'medical-green', 'royal-purple', 'coral', 'teal', 'slate'])(
+    'white header focus ring reaches 3:1 on the %s header', (key) => {
+      expect(contrast('#ffffff', themes()[key]['--cds-header-bg'])).toBeGreaterThanOrEqual(3);
+    });
+
+  it('neutral badge is outlined, so it does not read as cancelled', () => {
+    expect(CSS).toMatch(/\.status-neutral\s*\{[^}]*border:\s*1px solid/);
+  });
 });
+

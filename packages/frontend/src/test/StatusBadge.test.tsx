@@ -10,7 +10,7 @@ describe('StatusBadge', () => {
     expect(el).toHaveClass('status-badge', 'status-urgent');
   });
 
-  it.each(['waiting', 'progress', 'done', 'cancelled'] as const)('tone %s maps to status-%s', (tone) => {
+  it.each(['waiting', 'progress', 'done', 'cancelled', 'neutral'] as const)('tone %s maps to status-%s', (tone) => {
     render(<StatusBadge tone={tone}>{tone}</StatusBadge>);
     expect(screen.getByText(tone)).toHaveClass(`status-${tone}`);
   });

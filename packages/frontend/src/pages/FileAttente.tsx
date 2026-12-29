@@ -8,7 +8,7 @@ import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 const prioriteConfig: Record<string, { label: string; tone: StatusTone }> = {
   urgent: { label: 'Urgent', tone: 'urgent' },
   prioritaire: { label: 'Prioritaire', tone: 'waiting' },
-  normal: { label: 'Normal', tone: 'cancelled' },
+  normal: { label: 'Normal', tone: 'neutral' },
 };
 const statutConfig: Record<string, { label: string; tone: StatusTone }> = {
   en_attente: { label: 'En attente', tone: 'waiting' },

@@ -58,6 +58,8 @@
   --status-done-fg: #0e6027;
   --status-cancelled-bg: #f4f4f4;
   --status-cancelled-fg: #525252;
+  --status-neutral-bg: #ffffff;
+  --status-neutral-fg: #393939;
 }
 
 /* Per-tenant themes — selected via Configuration > Identité visuelle.
@@ -87,6 +89,10 @@ body {
 /* Keyboard focus is always visible, in the hospital's accent. Mouse clicks
    do not show it (:focus-visible). */
 :focus-visible { outline: 2px solid var(--cds-interactive); outline-offset: 2px; }
+/* The accent is under 3:1 against several dark headers: white there. */
+.header :focus-visible { outline-color: #fff; }
+/* Containers that clip or scroll would cut an outset ring: draw it inside. */
+.user-menu :focus-visible, .sidebar :focus-visible, .data-table :focus-visible { outline-offset: -2px; }
 
 /* ===== HEADER ===== */
 .header {
@@ -106,9 +112,11 @@ body {
   font-size: 0.875rem; height: 32px;
 }
 .header-search input::placeholder { color: #a8a8a8; }
-.header-search input:focus { outline: 2px solid var(--cds-interactive); background: #393939; }
+.header-search input:focus { outline: 2px solid #fff; outline-offset: -2px; background: #393939; }
 .header-search i { position: absolute; left: 0.5rem; top: 50%; transform: translateY(-50%); color: #a8a8a8; }
 .header-actions { display: flex; align-items: center; gap: 0.25rem; }
+.header-locale { background: none; border: none; color: #c6c6c6; font-size: var(--text-xs); cursor: pointer; padding: var(--space-1); }
+.header-locale option { color: #161616; }
 .header-actions button {
   background: none; border: none; color: #c6c6c6; cursor: pointer;
   width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
@@ -197,7 +205,7 @@ body {
 }
 /* Darken the hospital's own accent (a fixed blue here turned coral/teal
    buttons blue on hover). */
-.btn-primary:hover { background: var(--cds-interactive); filter: brightness(0.88); }
+.btn-primary:hover:not(:disabled) { background: var(--cds-interactive); filter: brightness(0.88); }
 .btn-secondary {
   background: #393939; color: #fff; border: none;
   padding: 0.6875rem 1rem; font-size: 0.875rem; cursor: pointer;
@@ -281,6 +289,7 @@ body {
   width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--radius-md);
   display: flex; align-items: center; justify-content: center; font-size: 1.25rem;
 }
+.stat-icon-accent { background: var(--cds-ui-01); color: var(--cds-interactive); }
 
 /* ===== TABS ===== */
 .tabs { border-bottom: 2px solid var(--cds-ui-03); display: flex; margin-bottom: 1rem; }
@@ -552,6 +561,7 @@ body {
 .status-progress { background: var(--status-progress-bg); color: var(--status-progress-fg); }
 .status-done { background: var(--status-done-bg); color: var(--status-done-fg); }
 .status-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled-fg); }
+.status-neutral { background: var(--status-neutral-bg); color: var(--status-neutral-fg); border: 1px solid var(--cds-ui-04); }
 
 .loading { display: flex; align-items: center; justify-content: center; padding: 3rem; }
 .spinner {
@@ -635,10 +645,13 @@ body {
 .impersonate-banner {
   position: fixed; top: 0; left: 0; right: 0; z-index: 200;
   background: var(--cds-support-error); color: #fff;
-  padding: var(--space-2) var(--space-5); display: flex; align-items: center;
+  height: 36px; padding: 0 var(--space-5); display: flex; align-items: center;
   justify-content: center; gap: var(--space-4); font-size: var(--text-sm); font-weight: 500;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
+.impersonate-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner-action { flex-shrink: 0; }
+@media (max-width: 768px) { .impersonate-banner { padding: 0 var(--space-2); gap: var(--space-2); } }
 .banner-action {
   background: #fff; color: var(--cds-support-error); border: none; border-radius: var(--radius-sm);
   padding: var(--space-1) var(--space-3); font-size: var(--text-xs); cursor: pointer; font-weight: 600;
@@ -663,6 +676,7 @@ body {
 .user-menu-item:hover { background: var(--cds-ui-01); }
 .user-menu-item-danger { color: var(--cds-support-error); }
 .sidebar .nav-link.nav-link-nested { padding-left: 2.5rem; font-size: var(--text-sm); }
+.sidebar .nav-link.nav-link-nested i { font-size: var(--text-md); }
 
 /* PatientDetail */
 .pd-section-title { font-size: var(--text-md); font-weight: 600; }
