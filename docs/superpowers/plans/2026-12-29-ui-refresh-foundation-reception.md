@@ -17,14 +17,14 @@
 - Tap targets of at least 40px on mobile (`max-width: 768px`). Base text 14px (`0.875rem`) or larger.
 - The six theme keys stay the same: `cds-blue`, `medical-green`, `royal-purple`, `coral`, `teal`, `slate`.
 - The mobile drawer navigation and scrollable tables (June 2026) keep working.
-- French UI, XAF currency.
+- Language (fr/en/es/pt) and currency are per-hospital settings. Never hard-code French copy or "XAF". Layouts must hold the longest locale label and any currency format (for example "1 250 000 FCFA" or "€1,250,000.00").
 - Commit after each task. No Claude attribution in commit messages.
 
 ## Review focus
 1. **A hospital using the `coral` or `teal` theme.** Button text must still pass 4.5:1. Today it fails (about 3.3:1). Task 2's contrast test covers all six themes.
 2. **Phone-width screens (375px).** No horizontal page scroll, only inside tables. Header and sidebar tap targets of 40px or more. Task 1 captures a 375×812 viewport for every page.
 3. **Offline or slow network.** Text renders in Plex with no request to fonts.googleapis.com. The Task 1 spec asserts no request goes to that host.
-4. **Long French names and labels** (for example "Consultation spécialisée", a hyphenated surname). They must wrap and not overflow cards or table cells. The seeded test patient in Task 1 uses a long name.
+4. **Long names, long locale labels and wide currency amounts** (a hyphenated surname, Portuguese/Spanish labels, "1 250 000 FCFA"). They must wrap and not overflow cards or table cells. Task 1 seeds a long-named patient and captures the pages a second time with the UI locale set to `pt`.
 5. **Dynamic inline styles** (computed widths, progress bars). These must stay; the style guard allows only computed values. Task 4's guard test pins this with an allowed case.
 
 ---
@@ -41,14 +41,14 @@
 - [ ] **Step 1: Write `e2e/ui-refresh.spec.ts`.**
   - Credentials from `E2E_USER`/`E2E_PASS`, with the same `loginAndGo` localStorage pattern as `e2e/screenshots.spec.ts`.
   - Pages: `/login`, `/app/dashboard`, `/app/patients`, `/app/patients/new`, `/app/patients/1`, `/app/file-attente`, `/app/parcours`. Confirm the real paths against `App.tsx` before running.
-  - Two viewports: desktop 1440×900 and mobile 375×812.
+  - Two viewports: desktop 1440×900 and mobile 375×812, plus a `pt` locale pass on desktop (set the locale the way `LocaleSelector` does). File name: `<page>-desktop-pt.png`.
   - In each test, assert that no request was made to `fonts.googleapis.com` or `fonts.gstatic.com` (`page.on('request')`). This assertion is **expected to fail at baseline**: record it, don't fix it here.
 - [ ] **Step 2: Bring up the local stack.**
   - Throwaway PG17 at `D:\Program Files\PostgreSQL\17\bin`, port 54329, database `ui_refresh`.
   - `migrate-bootstrap`, then `prisma migrate deploy`, then backend on port 5000 (`NODE_ENV=development`), then `npm run dev -w packages/frontend` (port 3000).
   - Log in as admin and change the password.
   - Seed one patient through the API: `nom: "Mbarga-Essomba"`, `prenom: "Jean-Baptiste Emmanuel"`.
-- [ ] **Step 3: Capture the baseline.** Run `UI_SHOTS=before E2E_USER=admin E2E_PASS=<new> npx playwright test e2e/ui-refresh.spec.ts`. Expected: 14 PNGs in `test-results/ui-refresh/before/`, and the font assertion failing (Google Fonts requested).
+- [ ] **Step 3: Capture the baseline.** Run `UI_SHOTS=before E2E_USER=admin E2E_PASS=<new> npx playwright test e2e/ui-refresh.spec.ts`. Expected: 21 PNGs in `test-results/ui-refresh/before/`, and the font assertion failing (Google Fonts requested).
 - [ ] **Step 4: Commit** `e2e/ui-refresh.spec.ts` and `.gitignore`.
 
 ### Task 2: Tokens, status palette and accessible themes
@@ -143,6 +143,6 @@
   - Keep computed styles.
   - Change no handler, effect, state or JSX structure beyond `className`/`style`.
 - [ ] **Step 4: Run the checks.** `npm test -w packages/frontend`, then `npm run typecheck -w packages/frontend`, then `npm run build -w packages/frontend`. Expected: all PASS.
-- [ ] **Step 5: Run `UI_SHOTS=after`.** Expected: 14 PNGs and the font assertion now PASSING.
+- [ ] **Step 5: Run `UI_SHOTS=after`.** Expected: 21 PNGs and the font assertion now PASSING.
 - [ ] **Step 6: Click through the reception workflow by hand on desktop and at 375px.** Log in, open the dashboard, search for a patient, create one, open its record (all tabs), add it to the queue, move it in the parcours Kanban. Expected: same behaviour as before, and no console errors.
 - [ ] **Step 7: Commit.** Then hand the `before/` vs `after/` screenshots to the user before starting the consultation pass.

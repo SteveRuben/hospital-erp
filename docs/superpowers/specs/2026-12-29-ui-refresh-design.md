@@ -40,7 +40,9 @@ risk. This is part of Bet A (docs/STRATEGIE_PRODUIT_2027_Q1.md):
 - 1,106 inline `style={{…}}` objects across pages; the worst offenders are
   Rapports, PatientDetail, ListesReference, Portail, Configuration and
   Securite.
-- French UI; XAF currency.
+- Language (fr/en/es/pt) and currency (XAF, XOF, EUR, USD…) are per-hospital
+  settings: layouts must not assume French text lengths or XAF formatting,
+  and the refresh must not hard-code either.
 - No frontend tests apart from the Vitest scaffold; the Playwright suite takes
   screenshots only (`e2e/screenshots.spec.ts`).
 - Mobile navigation (drawer, scrollable tables) shipped in June and must keep
