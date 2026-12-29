@@ -136,3 +136,11 @@ describe('shell css', () => {
   });
 });
 
+
+describe('page header on phones', () => {
+  it('stacks the title over its actions, and the actions wrap', () => {
+    const mobile = mobileCss();
+    expect(mobile).toMatch(/\.page-header\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(rule('.page-header-actions') ?? '').toMatch(/flex-wrap:\s*wrap/);
+  });
+});

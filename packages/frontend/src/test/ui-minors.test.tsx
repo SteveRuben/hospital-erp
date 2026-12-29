@@ -62,3 +62,9 @@ describe('stat numbers stay readable', () => {
     expect(css).toMatch(new RegExp(`\\.stat-value-${tone}\\s*\\{[^}]*color:\\s*var\\(--status-${tone}-fg\\)`));
   });
 });
+
+describe('dashboard header', () => {
+  it('groups its actions in .page-header-actions', () => {
+    expect(src('pages/Dashboard.tsx')).toContain('className="page-header-actions"');
+  });
+});

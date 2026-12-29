@@ -42,7 +42,7 @@ export default function Dashboard() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Dashboard</h1>
-        <div className="d-flex gap-1" style={{alignItems:'center'}}>
+        <div className="page-header-actions">
           {lastUpdated && <span className="text-muted text-xs">Mis à jour {lastUpdated.toLocaleTimeString('fr-FR')}</span>}
           <button className="btn-secondary btn-sm" onClick={() => loadData(true)} disabled={refreshing} title="Actualiser">
             <i className={`bi ${refreshing ? 'bi-arrow-repeat spin' : 'bi-arrow-clockwise'}`}></i> Actualiser
