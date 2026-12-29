@@ -83,6 +83,11 @@ body {
   line-height: 1.4;
 }
 
+/* ===== FOCUS ===== */
+/* Keyboard focus is always visible, in the hospital's accent. Mouse clicks
+   do not show it (:focus-visible). */
+:focus-visible { outline: 2px solid var(--cds-interactive); outline-offset: 2px; }
+
 /* ===== HEADER ===== */
 .header {
   position: fixed; top: 0; left: 0; right: 0; z-index: 100;
@@ -181,44 +186,52 @@ body {
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 1.5rem;
 }
-.page-title { font-size: 1.75rem; font-weight: 400; color: var(--cds-text-primary); }
+.page-title { font-size: var(--text-2xl); font-weight: 600; color: var(--cds-text-primary); line-height: 1.3; }
 
 /* ===== BUTTONS ===== */
 .btn-primary {
   background: var(--cds-interactive); color: #fff; border: none;
-  padding: 0.6875rem 1rem; font-size: 0.875rem; font-weight: 400;
+  padding: 0.6875rem 1rem; font-size: 0.875rem; font-weight: 500;
   cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;
+  border-radius: var(--radius-sm);
 }
-.btn-primary:hover { background: #0353e9; }
+/* Darken the hospital's own accent (a fixed blue here turned coral/teal
+   buttons blue on hover). */
+.btn-primary:hover { background: var(--cds-interactive); filter: brightness(0.88); }
 .btn-secondary {
   background: #393939; color: #fff; border: none;
   padding: 0.6875rem 1rem; font-size: 0.875rem; cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 .btn-secondary:hover { background: #474747; }
 .btn-danger {
   background: var(--cds-support-error); color: #fff; border: none;
   padding: 0.6875rem 1rem; font-size: 0.875rem; cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 .btn-danger:hover { background: #ba1b23; }
 .btn-ghost {
   background: transparent; color: var(--cds-interactive); border: none;
   padding: 0.5rem; font-size: 0.875rem; cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 .btn-ghost:hover { background: var(--cds-ui-01); }
 .btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
 .btn-icon {
   background: none; border: none; cursor: pointer; padding: 0.375rem;
   color: var(--cds-text-secondary); display: inline-flex; align-items: center;
+  border-radius: var(--radius-sm);
 }
 .btn-icon:hover { background: var(--cds-ui-01); color: var(--cds-text-primary); }
 
 /* ===== TABLES ===== */
 .data-table { width: 100%; border-collapse: collapse; background: var(--cds-ui-02); }
 .data-table thead th {
-  background: var(--cds-ui-03); padding: 0.75rem 1rem;
+  background: var(--cds-ui-01); padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--cds-ui-03);
   font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.16px; color: var(--cds-text-primary);
-  text-align: left; border: none;
+  text-align: left;
 }
 .data-table tbody td {
   padding: 0.75rem 1rem; border-bottom: 1px solid var(--cds-ui-03);
@@ -248,7 +261,7 @@ body {
 /* ===== CARDS / TILES ===== */
 .tile {
   background: var(--cds-ui-02); border: 1px solid var(--cds-ui-03);
-  padding: 1rem;
+  padding: 1rem; border-radius: var(--radius-md); box-shadow: var(--elev-1);
 }
 .tile-clickable { cursor: pointer; }
 .tile-clickable:hover { background: var(--cds-hover-row); }
@@ -296,21 +309,24 @@ body {
   border: none; border-bottom: 1px solid var(--cds-ui-04);
   background: var(--cds-field-01); font-size: 0.875rem;
   color: var(--cds-text-primary);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
-.form-input:focus { outline: none; border-bottom: 2px solid var(--cds-interactive); }
+.form-input:focus { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
 .form-select {
   width: 100%; padding: 0.6875rem 1rem;
   border: none; border-bottom: 1px solid var(--cds-ui-04);
   background: var(--cds-field-01); font-size: 0.875rem;
   color: var(--cds-text-primary); appearance: auto;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
-.form-select:focus { outline: none; border-bottom: 2px solid var(--cds-interactive); }
+.form-select:focus { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
 .form-textarea {
   width: 100%; padding: 0.6875rem 1rem;
   border: 1px solid var(--cds-ui-04); background: var(--cds-field-01);
   font-size: 0.875rem; font-family: inherit; resize: vertical;
+  border-radius: var(--radius-sm);
 }
-.form-textarea:focus { outline: 2px solid var(--cds-interactive); }
+.form-textarea:focus { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
 
 /* ===== MODAL ===== */
 .modal-overlay {
@@ -321,13 +337,14 @@ body {
 .modal-container {
   background: var(--cds-ui-02); width: 100%; max-width: 640px;
   max-height: 80vh; overflow-y: auto;
+  border-radius: var(--radius-md); box-shadow: var(--elev-2);
 }
 .modal-container.modal-lg { max-width: 800px; }
 .modal-header {
   display: flex; justify-content: space-between; align-items: center;
   padding: 1rem 1.5rem; border-bottom: 1px solid var(--cds-ui-03);
 }
-.modal-header h3 { font-size: 1.25rem; font-weight: 400; }
+.modal-header h3 { font-size: var(--text-xl); font-weight: 600; }
 .modal-body { padding: 1.5rem; }
 .modal-footer {
   display: flex; justify-content: flex-end; gap: 0;
@@ -550,6 +567,12 @@ body {
 
   /* Modales quasi pleine largeur. */
   .modal-container { max-width: 100%; margin: 0 0.5rem; }
+
+  /* Cibles tactiles >= 40px (gants, écrans bon marché). */
+  .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon,
+  .sidebar .nav-link, .menu-toggle, .header-actions button,
+  .form-input, .form-select { min-height: 40px; }
+  .btn-icon, .menu-toggle, .header-actions button { min-width: 40px; justify-content: center; }
 }
 
 

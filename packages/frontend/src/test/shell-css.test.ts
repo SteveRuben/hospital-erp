@@ -1,0 +1,84 @@
+/**
+ * Shell polish guard (UI refresh, Task 5). Pins the rules a CSS edit could
+ * silently undo: keyboard focus stays visible, buttons follow the hospital's
+ * theme on hover, and controls stay tappable on a phone.
+ */
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const CSS = fs.readFileSync(path.resolve(__dirname, '../index.css'), 'utf8')
+  .replace(/\/\*[\s\S]*?\*\//g, ''); // comments out
+
+/** Declarations of the first top-level rule whose selector list is exactly `selector`. */
+function rule(selector: string): string | null {
+  const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = CSS.match(new RegExp(`(?:^|[}\\s])${esc}\\s*\\{([^}]*)\\}`, 'm'));
+  return m ? m[1] : null;
+}
+
+/** Bodies of every `@media (max-width: 768px)` block, concatenated. */
+function mobileCss(): string {
+  const out: string[] = [];
+  const re = /@media\s*\(max-width:\s*768px\)\s*\{/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(CSS))) {
+    let depth = 1; let i = re.lastIndex;
+    while (depth && i < CSS.length) { if (CSS[i] === '{') depth++; else if (CSS[i] === '}') depth--; i++; }
+    out.push(CSS.slice(re.lastIndex, i - 1));
+  }
+  return out.join('\n');
+}
+
+describe('shell css', () => {
+  it('shows a 2px themed focus ring for keyboard users', () => {
+    const r = rule(':focus-visible');
+    expect(r, ':focus-visible rule').toBeTruthy();
+    expect(r).toMatch(/outline:\s*2px solid var\(--cds-interactive\)/);
+    expect(r).toMatch(/outline-offset:\s*\d/);
+  });
+
+  it.each(['.form-input:focus', '.form-select:focus', '.form-textarea:focus'])(
+    '%s keeps a visible focus indicator', (sel) => {
+      const r = rule(sel) ?? '';
+      expect(r).not.toMatch(/outline:\s*none/);
+    });
+
+  it.each(['.btn-primary:hover'])('%s follows the hospital theme (no fixed hex)', (sel) => {
+    const r = rule(sel);
+    expect(r, sel).toBeTruthy();
+    expect(r).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  });
+
+  it.each(['.btn-primary', '.btn-secondary', '.btn-danger', '.btn-ghost', '.btn-icon', '.nav-link', '.menu-toggle', '.form-input', '.form-select'])(
+    '%s is at least 40px tall on phones', (sel) => {
+      const mobile = mobileCss();
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hit = [...mobile.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .some(([, sels, body]) => new RegExp(`${esc}(?![\\w-])`).test(sels) && /min-height:\s*40px/.test(body));
+      expect(hit, `${sel} min-height: 40px under 768px`).toBe(true);
+    });
+
+  it('rounds and lifts tiles', () => {
+    const r = rule('.tile') ?? '';
+    expect(r).toContain('var(--radius-md)');
+    expect(r).toContain('var(--elev-1)');
+  });
+
+  it.each(['.btn-primary', '.btn-secondary', '.btn-danger', '.form-input', '.form-select', '.modal-container'])(
+    '%s uses the shared radius', (sel) => {
+      expect(rule(sel) ?? '').toMatch(/border-radius:\s*var\(--radius-(sm|md)\)/);
+    });
+
+  it('gives the page title the type scale and weight 600', () => {
+    const r = rule('.page-title') ?? '';
+    expect(r).toContain('var(--text-2xl)');
+    expect(r).toMatch(/font-weight:\s*600/);
+  });
+
+  it('sets table headers in weight 600 on the light surface', () => {
+    const r = rule('.data-table thead th') ?? '';
+    expect(r).toMatch(/font-weight:\s*600/);
+    expect(r).toContain('var(--cds-ui-01)');
+  });
+});
