@@ -1,0 +1,2 @@
+POST /api/parcours (second add) -> HTTP 409
+{"error":"Patient déjà dans le parcours (étape : triage)","parcours_id":28,"statut":"triage"}
