@@ -57,7 +57,9 @@ Le script :
 
 ### Après restauration
 
-- Redémarrer le process app (init.ts re-aligne les enums si besoin).
+- Redémarrer le process app : `prisma migrate deploy` (lancé avant l'app)
+  applique les migrations postérieures à la sauvegarde, puis init.ts
+  complète les données de référence manquantes.
 - Vérifier le posture admin : `/app/securite` doit afficher la chaîne
   d'audit intacte.
 

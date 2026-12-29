@@ -70,9 +70,10 @@ railway variables set DB_POOL_MAX=10
 railway up                        # or push to your linked GitHub branch
 ```
 
-`config/init.ts` runs at boot and creates all tables (idempotent
-`CREATE TABLE IF NOT EXISTS` + seeds default admin user). The first
-deploy may take 30–60s as init runs.
+The start command runs `prisma migrate deploy` (creates the schema on a
+fresh database), then the app, whose `config/init.ts` only seeds default
+data (admin user, habilitations, menus, reference lists). The first deploy
+may take 30–60s while migrations apply.
 
 Default admin credentials on a fresh database:
 - Username: `admin`

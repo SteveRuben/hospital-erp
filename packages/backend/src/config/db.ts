@@ -2,7 +2,7 @@
  * Database client.
  *
  * Production code uses the `prisma` export. The legacy `pool` / `query` / `getClient`
- * exports remain ONLY for `config/init.ts` (boot-time DDL) and `config/reset-db.ts`
+ * exports remain ONLY for `config/init.ts` (boot-time seed data) and `config/reset-db.ts`
  * (dev-only destructive script). Both of those will be retired once init.ts is
  * replaced by `prisma migrate deploy` + a `prisma/seed.ts` script.
  *

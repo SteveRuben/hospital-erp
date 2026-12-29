@@ -54,23 +54,26 @@ Au démarrage, `migrate-bootstrap` tourne avant `prisma migrate deploy` :
   (constante dans le script). Tout ce qui est **postérieur** à la baseline est
   laissé à `migrate deploy`, qui les joue réellement.
 
-**Règle pour toute nouvelle migration (postérieure à la baseline) :** tant
-qu'`init.ts` duplique encore le DDL, écrire la migration de façon **rejouable**
+**Règle pour toute nouvelle migration (postérieure à la baseline) :** écrire la migration de façon **rejouable**
 (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`,
 `DO $$ ... EXCEPTION WHEN duplicate_object`), pour qu'elle n'entre pas en
-conflit sur une base où init.ts a déjà créé l'objet. Mettre à jour
+conflit sur une base dont l'ancien init.ts a déjà créé l'objet. Mettre à jour
 `BASELINE_MIGRATION` n'est PAS nécessaire — au contraire, le laisser figé est
 ce qui permet aux nouvelles migrations d'être réellement déployées.
 
-## Retiring init.ts
+## init.ts is seed-only (since 2026-12-29)
 
-The `src/config/init.ts` script still runs on boot to seed data (default users,
-habilitations, menu config, reference lists, starter concepts). The DDL inside
-`init.ts` is now redundant once a baseline is applied — it's safe because of
-`CREATE TABLE IF NOT EXISTS`, but the migration is the source of truth.
+`src/config/init.ts` now only seeds data (admin/demo users, habilitations,
+menu config, encounter types, starter + ICD-10 concepts, settings, services,
+pavillons, reference lists, default facility + `facility_id` backfill). All
+DDL it used to re-run on every boot moved into migrations; the last pieces
+(audit WORM trigger, ms-precision `compute_audit_hash`, `audit_chain_meta`,
+PHI columns as TEXT, ~49 lookup indexes) are in `20261229000000_init_ts_parity`.
 
-Phase 2 (separate commit): split `init.ts` into:
-- `prisma/seed.ts` for the inserts (run via `npx prisma db seed`)
-- delete the DDL block entirely
+Verified on a fresh PostgreSQL 17: migrations + seed-only init.ts produce the
+same schema and the same 601 seed rows as migrations + the old init.ts, and
+the parity migration is a no-op on an init.ts-managed database.
 
-See `services/reference.ts` for the closed-enum refactor pattern.
+**Never add DDL to init.ts** — write a migration. Migrations must still be
+re-runnable (guards above): existing databases were built by the old init.ts
+and their objects may already exist under the same names.

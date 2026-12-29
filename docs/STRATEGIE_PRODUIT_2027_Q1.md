@@ -82,7 +82,7 @@ the pilot now is reliability.
   - [x] Redis-backed sessions
   - [x] uptime + 5xx monitoring
   - [ ] external uptime monitor
-  - [ ] retire the DDL in `init.ts`
+  - [x] retire the DDL in `init.ts` (2026-12-29: parity migration `20261229000000_init_ts_parity`, `init.ts` is seed-only; verified on a local PG17)
   - [ ] behavioral Playwright test of the core workflow, gating deploys
   - [ ] one shared DTO casing layer
   - [ ] backup restore drill
