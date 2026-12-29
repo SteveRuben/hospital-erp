@@ -4,6 +4,7 @@ import { getProgrammes, getProgramme, createProgramme, addPatientToProgramme, de
 import PatientTypeahead from '../components/PatientTypeahead';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
+import { intlLocale } from '../i18n';
 
 export default function Programmes() {
   const { showSnackbar } = useSnackbar();
@@ -77,7 +78,7 @@ export default function Programmes() {
                       <td style={{ cursor: 'pointer', color: 'var(--cds-interactive)' }} onClick={() => navigate(`/app/patients/${p.patient_id}`)}>{p.prenom} {p.nom}</td>
                       <td>{p.sexe === 'M' ? <span className="tag tag-blue">M</span> : p.sexe === 'F' ? <span className="tag tag-purple">F</span> : '-'}</td>
                       <td>{p.telephone || '-'}</td>
-                      <td>{new Date(p.date_inscription).toLocaleDateString('fr-FR')}</td>
+                      <td>{new Date(p.date_inscription).toLocaleDateString(intlLocale())}</td>
                       <td><span className={`tag ${p.statut === 'actif' ? 'tag-green' : p.statut === 'termine' ? 'tag-gray' : 'tag-red'}`}>{p.statut}</span></td>
                     </tr>
                   ))}

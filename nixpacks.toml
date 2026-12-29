@@ -39,11 +39,10 @@
 #        DBs this is effectively a no-op on first run; it picks up
 #        every future migration normally.
 #
-#     3. init.ts still runs from inside the Node process for the seed
-#        data (users, habilitations, menu config, reference lists,
-#        starter concepts). Its idempotent ALTERs remain as a belt-and-
-#        suspenders safety net until init.ts is split into a pure seed
-#        script (see prisma/migrations/README.md "Phase 2").
+#     3. init.ts runs from inside the Node process for SEED DATA ONLY
+#        (users, habilitations, menu config, reference lists, concepts).
+#        It contains no DDL since 2026-12-29: the schema is owned by the
+#        migrations (see prisma/migrations/README.md).
 #
 #   See RAILWAY.md for the full deploy walkthrough.
 # ============================================================================

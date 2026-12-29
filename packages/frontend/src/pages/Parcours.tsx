@@ -8,17 +8,20 @@ import {
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import AddPatientToParcoursModal from '../components/AddPatientToParcoursModal';
+import { StatusBadge } from '../components/StatusBadge';
+import { t } from '../i18n';
 
 // Care-journey steps. Order drives the Kanban columns left → right.
 const STATUTS = ['triage', 'consultation', 'examens', 'traitement', 'sortie'] as const;
 type Statut = typeof STATUTS[number];
 
-const statutLabels: Record<Statut, { label: string; tag: string; icon: string }> = {
-  triage:       { label: 'Triage',       tag: 'tag-orange', icon: 'bi-clipboard-pulse' },
-  consultation: { label: 'Consultation', tag: 'tag-blue',   icon: 'bi-person-vcard' },
-  examens:      { label: 'Examens',      tag: 'tag-purple', icon: 'bi-flask' },
-  traitement:   { label: 'Traitement',   tag: 'tag-yellow', icon: 'bi-capsule' },
-  sortie:       { label: 'Sortie',       tag: 'tag-green',  icon: 'bi-box-arrow-right' },
+// labelKey: translation key, resolved at render so a language switch applies.
+const statutLabels: Record<Statut, { labelKey: string; tag: string; icon: string }> = {
+  triage:       { labelKey: 'parcours.step.triage',       tag: 'tag-orange', icon: 'bi-clipboard-pulse' },
+  consultation: { labelKey: 'parcours.step.consultation', tag: 'tag-blue',   icon: 'bi-person-vcard' },
+  examens:      { labelKey: 'parcours.step.examens',      tag: 'tag-purple', icon: 'bi-eyedropper' },
+  traitement:   { labelKey: 'parcours.step.traitement',   tag: 'tag-yellow', icon: 'bi-capsule' },
+  sortie:       { labelKey: 'parcours.step.sortie',       tag: 'tag-green',  icon: 'bi-box-arrow-right' },
 };
 
 // Forward / backward step for the action buttons. The backend state machine
@@ -31,11 +34,11 @@ const nextStatut: Record<Statut, Statut | null> = {
   traitement: 'sortie',
   sortie: null,
 };
-const nextAction: Record<Statut, string> = {
-  triage: 'Vers consultation',
-  consultation: 'Vers examens',
-  examens: 'Vers traitement',
-  traitement: 'Sortie',
+const nextActionKey: Record<Statut, string> = {
+  triage: 'parcours.to.consultation',
+  consultation: 'parcours.to.examens',
+  examens: 'parcours.to.traitement',
+  traitement: 'parcours.step.sortie',
   sortie: '',
 };
 const prevStatut: Record<Statut, Statut | null> = {
@@ -57,7 +60,7 @@ function ageFromDob(dob: string | null): string {
   const d = new Date(dob);
   if (isNaN(d.getTime())) return '';
   const years = Math.floor((Date.now() - d.getTime()) / (365.25 * 24 * 3600 * 1000));
-  return years >= 0 && years < 130 ? `${years} ans` : '';
+  return years >= 0 && years < 130 ? t('patient.years_old', { age: years }) : '';
 }
 
 export default function Parcours() {
@@ -86,7 +89,7 @@ export default function Parcours() {
       setStats(st.data);
     } catch (err) {
       console.error(err);
-      showSnackbar('Erreur lors du chargement du parcours', 'error');
+      showSnackbar(t('parcours.load_error'), 'error');
     } finally {
       setLoading(false);
     }
@@ -97,20 +100,20 @@ export default function Parcours() {
   const move = async (p: ParcoursRow, to: Statut) => {
     try {
       await updateParcoursStatut(p.id, to);
-      showSnackbar(`${p.patient_prenom} ${p.patient_nom} → ${statutLabels[to].label}`, 'success');
+      showSnackbar(`${p.patient_prenom} ${p.patient_nom} → ${t(statutLabels[to].labelKey)}`, 'success');
       load();
     } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Transition refusée', 'error');
+      showSnackbar(err.response?.data?.error || t('parcours.move_refused'), 'error');
     }
   };
 
   const remove = async (p: ParcoursRow) => {
-    const ok = await confirm({ title: 'Retirer du parcours', message: `Retirer ${p.patient_prenom} ${p.patient_nom} du tableau de suivi ?`, confirmLabel: 'Retirer', variant: 'danger' });
+    const ok = await confirm({ title: t('parcours.remove_title'), message: t('parcours.remove_message', { name: `${p.patient_prenom} ${p.patient_nom}` }), confirmLabel: t('parcours.remove'), variant: 'danger' });
     if (!ok) return;
     try {
       await deleteParcours(p.id);
       load();
-    } catch { showSnackbar('Suppression impossible', 'error'); }
+    } catch { showSnackbar(t('parcours.remove_failed'), 'error'); }
   };
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
@@ -122,23 +125,23 @@ export default function Parcours() {
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Parcours patients</span></nav>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('module.parcours')}</span></nav>
       <div className="page-header">
-        <h1 className="page-title">Parcours patients</h1>
+        <h1 className="page-title">{t('module.parcours')}</h1>
         <div className="d-flex gap-1">
           <button className="btn-secondary" onClick={() => setShowAdd(true)}>
-            <i className="bi bi-arrow-repeat"></i> Patient existant
+            <i className="bi bi-arrow-repeat"></i> {t('parcours.existing_patient')}
           </button>
           <button className="btn-primary" onClick={() => navigate('/app/patients/nouveau')}>
-            <i className="bi bi-person-plus"></i> Nouveau patient
+            <i className="bi bi-person-plus"></i> {t('patient.new')}
           </button>
         </div>
       </div>
 
       <div className="grid-3 mb-3">
-        <div className="tile stat-tile"><div className="stat-value">{activeCount}</div><div className="stat-label">Patients en cours</div></div>
-        <div className="tile stat-tile"><div className="stat-value text-warning">{stats.triage ?? 0}</div><div className="stat-label">En triage</div></div>
-        <div className="tile stat-tile"><div className="stat-value text-success">{stats.sortie ?? 0}</div><div className="stat-label">Sortis</div></div>
+        <div className="tile stat-tile"><div className="stat-value">{activeCount}</div><div className="stat-label">{t('parcours.active_patients')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-waiting">{stats.triage ?? 0}</div><div className="stat-label">{t('parcours.in_triage')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-done">{stats.sortie ?? 0}</div><div className="stat-label">{t('parcours.discharged')}</div></div>
       </div>
 
       <div className="kanban">
@@ -147,7 +150,7 @@ export default function Parcours() {
           return (
             <div className="kanban-column" key={s}>
               <div className="kanban-column-header">
-                <span><i className={`bi ${statutLabels[s].icon}`}></i> {statutLabels[s].label}</span>
+                <span><i className={`bi ${statutLabels[s].icon}`}></i> {t(statutLabels[s].labelKey)}</span>
                 <span className="count">{items.length}</span>
               </div>
               {items.map(p => {
@@ -161,36 +164,36 @@ export default function Parcours() {
                       <h4 style={{ cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${p.patient_id}`)}>
                         {p.patient_prenom} {p.patient_nom}
                       </h4>
-                      {prio === 'urgent' && <span className="tag tag-red" style={{ fontSize: '0.5625rem', whiteSpace: 'nowrap' }}><i className="bi bi-exclamation-octagon-fill"></i> URGENT</span>}
-                      {prio === 'prioritaire' && <span className="tag tag-orange" style={{ fontSize: '0.5625rem', whiteSpace: 'nowrap' }}>prioritaire</span>}
+                      {prio === 'urgent' && <StatusBadge tone="urgent"><i className="bi bi-exclamation-octagon-fill"></i> {t('priority.urgent').toUpperCase()}</StatusBadge>}
+                      {prio === 'prioritaire' && <StatusBadge tone="waiting">{t('priority.prioritaire')}</StatusBadge>}
                     </div>
-                    <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>
+                    <p className="kanban-meta">
                       {p.patient_reference || `#${p.patient_id}`}{age ? ` · ${age}` : ''}{p.patient_sexe ? ` · ${p.patient_sexe}` : ''}
                     </p>
-                    {p.motif && <p style={{ fontSize: '0.75rem' }}>{p.motif}</p>}
+                    {p.motif && <p className="text-xs">{p.motif}</p>}
                     {p.medecin_nom && (
-                      <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>
-                        <i className="bi bi-person-badge"></i> Dr {p.medecin_prenom} {p.medecin_nom}
+                      <p className="kanban-meta">
+                        <i className="bi bi-person-badge"></i> {t('common.dr_name', { name: `${p.medecin_prenom} ${p.medecin_nom}` })}
                       </p>
                     )}
                     {p.service_nom && (
-                      <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>
+                      <p className="kanban-meta">
                         <i className="bi bi-diagram-3"></i> {p.service_nom}
                       </p>
                     )}
                     <div className="d-flex gap-1 mt-1" style={{ flexWrap: 'wrap' }}>
                       {next && (
                         <button className="btn-primary btn-sm" onClick={() => move(p, next)}>
-                          {nextAction[s]} →
+                          {t(nextActionKey[s])} →
                         </button>
                       )}
                       {isAdmin && prev && (
-                        <button className="btn-ghost btn-sm" style={{ color: 'var(--cds-text-secondary)' }} title="Étape précédente" onClick={() => move(p, prev)}>
-                          ← {statutLabels[prev].label}
+                        <button className="btn-ghost btn-sm" style={{ color: 'var(--cds-text-secondary)' }} title={t('parcours.prev_step')} onClick={() => move(p, prev)}>
+                          ← {t(statutLabels[prev].labelKey)}
                         </button>
                       )}
                       {isAdmin && (
-                        <button className="btn-icon" title="Retirer" onClick={() => remove(p)}>
+                        <button className="btn-icon" title={t('parcours.remove')} aria-label={t('parcours.remove')} onClick={() => remove(p)}>
                           <i className="bi bi-trash"></i>
                         </button>
                       )}
@@ -199,7 +202,7 @@ export default function Parcours() {
                 );
               })}
               {items.length === 0 && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--cds-text-secondary)', textAlign: 'center', padding: '1rem 0' }}>—</div>
+                <div className="text-muted kanban-empty">—</div>
               )}
             </div>
           );

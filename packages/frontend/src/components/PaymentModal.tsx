@@ -4,6 +4,7 @@ import {
   getAssurances, createPriseEnCharge,
   type AssuranceRow, type PaymentIntentInit,
 } from '../services/api';
+import { useMoney } from './format';
 
 type Mode = 'mobile_money' | 'carte' | 'virement' | 'especes' | 'assurance';
 
@@ -33,6 +34,7 @@ interface Props {
  *     part patient (taux par défaut hydraté depuis l'assurance choisie).
  */
 export default function PaymentModal(props: Props) {
+  const fmt = useMoney();
   const { mode, montant, patientName, patientPhone, onSuccess, onClose } = props;
 
   // États partagés
@@ -164,7 +166,6 @@ export default function PaymentModal(props: Props) {
     } finally { setWorking(false); }
   };
 
-  const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(n);
   const monnaie = Math.max(0, Number(montantRecu) - montant);
 
   const title = mode === 'mobile_money' ? 'Paiement Mobile Money (Remita)'

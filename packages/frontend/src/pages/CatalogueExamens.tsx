@@ -164,7 +164,7 @@ export default function CatalogueExamens() {
             <div className="text-muted" style={{ fontSize: '0.8125rem' }}>Chargement…</div>
           ) : filtered.length === 0 ? (
             <div className="table-empty" style={{ padding: '2rem' }}>
-              <i className="bi bi-flask" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}></i>
+              <i className="bi bi-eyedropper" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}></i>
               {items.length === 0 ? 'Aucun examen dans le catalogue — ajoutez le premier à droite.' : 'Aucun examen ne correspond à la recherche.'}
             </div>
           ) : (

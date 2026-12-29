@@ -12,7 +12,7 @@ const CATEGORIES = [
   { code: 'service', label: 'Types de service', icon: 'bi-building', redirect: '/app/services', hint: 'Géré dans Services (avec prix et sous-services)' },
   { code: 'specialite', label: 'Spécialités médicales', icon: 'bi-heart-pulse' },
   { code: 'mode_paiement', label: 'Modes de paiement', icon: 'bi-cash' },
-  { code: 'type_examen', label: 'Types d\'examen labo', icon: 'bi-flask' },
+  { code: 'type_examen', label: 'Types d\'examen labo', icon: 'bi-eyedropper' },
   { code: 'type_imagerie', label: 'Types d\'imagerie', icon: 'bi-image' },
   { code: 'type_visite', label: 'Types de visite', icon: 'bi-door-open' },
   { code: 'type_acte', label: 'Types d\'acte (recettes)', icon: 'bi-receipt' },

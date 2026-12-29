@@ -8,7 +8,7 @@ interface BrandingContextValue {
 
 const DEFAULT: Branding = { nom_etablissement: 'Hospital ERP', logo_url: null, theme: 'cds-blue', code_pays: '', devise: 'XOF' };
 
-const BrandingContext = createContext<BrandingContextValue>({ branding: DEFAULT, reload: async () => {} });
+export const BrandingContext = createContext<BrandingContextValue>({ branding: DEFAULT, reload: async () => {} });
 
 export function useBranding(): BrandingContextValue {
   return useContext(BrandingContext);

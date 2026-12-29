@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../App';
 import { getMyHabilitations, getMenuConfig, getStockAlerts } from '../services/api';
 import { useSnackbar } from './Snackbar';
@@ -11,6 +11,7 @@ import OnboardingWizard from './OnboardingWizard';
 import NotificationsBell from './NotificationsBell';
 import MentionHandleDialog from './MentionHandleDialog';
 import { useTranslation } from '../i18n';
+import { menuLabel } from './menuLabel';
 
 // Server-seeded menu groups arrive in French (the seed language). We map them
 // to translation keys here so the sidebar still localises even though the
@@ -21,12 +22,6 @@ const GROUP_KEY: Record<string, string> = {
   'Administration': 'menu.group.admin',
 };
 
-const menuItemStyle: React.CSSProperties = {
-  display: 'flex', alignItems: 'center', gap: '0.5rem',
-  width: '100%', padding: '0.625rem 1rem', background: 'none',
-  border: 'none', textAlign: 'left', cursor: 'pointer',
-  fontSize: '0.8125rem', color: 'inherit',
-};
 
 interface MenuItemDB {
   id: number; groupe: string; groupe_ordre: number; module: string;
@@ -42,7 +37,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const { showSnackbar } = useSnackbar();
   const { branding } = useBranding();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [menuGroups, setMenuGroups] = useState<Array<{ label: string; items: MenuItemDB[] }>>([]);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showHandleDialog, setShowHandleDialog] = useState(false);
@@ -85,7 +80,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     try {
       const { data } = await getStockAlerts();
       if (Array.isArray(data) && data.length > 0) {
-        showSnackbar(`⚠️ ${data.length} médicament${data.length > 1 ? 's' : ''} en stock bas`, 'warning', 8000);
+        showSnackbar(`⚠️ ${t(data.length > 1 ? 'shell.low_stock.other' : 'shell.low_stock.one', { n: data.length })}`, 'warning', 8000);
       }
     } catch { /* ignore if endpoint not available */ }
   };
@@ -134,15 +129,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {showHandleDialog && <MentionHandleDialog onClose={() => setShowHandleDialog(false)} />}
 
       {impersonating && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 200, background: '#da1e28', color: '#fff', padding: '0.5rem 1.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '1rem', fontSize: '0.8125rem', fontWeight: 500 }}>
+        <div className="impersonate-banner">
           <i className="bi bi-eye"></i>
-          Vous visualisez en tant que <strong>{user?.prenom} {user?.nom}</strong> ({user?.role})
-          <button onClick={stopImpersonate} style={{ background: '#fff', color: '#da1e28', border: 'none', padding: '0.25rem 0.75rem', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}>← Revenir admin</button>
+          <span className="impersonate-banner-text">{t('shell.viewing_as')} <strong>{user?.prenom} {user?.nom}</strong> ({user?.role})</span>
+          <button onClick={stopImpersonate} className="banner-action">← {t('shell.back_to_admin')}</button>
         </div>
       )}
 
       <header className="header" style={impersonating ? { top: '36px' } : {}}>
-        <button className="menu-toggle" onClick={() => setSidebarOpen(o => !o)} aria-label="Menu" title="Menu">
+        <button className="menu-toggle" onClick={() => setSidebarOpen(o => !o)} aria-label={t('shell.menu')} title={t('shell.menu')}>
           <i className="bi bi-list"></i>
         </button>
         <div className="header-logo">
@@ -160,26 +155,26 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <div className="header-user" onClick={() => setUserMenuOpen(o => !o)} style={{ cursor: 'pointer' }} title={`@${user?.mention_handle || user?.username}`}>
               <i className="bi bi-person-circle"></i>
               <span>{user?.prenom} {user?.nom}</span>
-              {user?.mention_handle && <span style={{ fontSize: '0.6875rem', color: '#8d8d8d', marginLeft: '0.25rem' }}>@{user.mention_handle}</span>}
-              <i className="bi bi-chevron-down" style={{ fontSize: '0.625rem', marginLeft: '0.25rem' }}></i>
+              {user?.mention_handle && <span className="header-user-handle">@{user.mention_handle}</span>}
+              <i className="bi bi-chevron-down header-user-chevron"></i>
             </div>
             {userMenuOpen && (
-              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, minWidth: '200px', background: 'var(--cds-ui-02)', border: '1px solid var(--cds-ui-03)', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, color: 'var(--cds-text-primary)' }}>
-                <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--cds-ui-03)' }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.8125rem' }}>{user?.prenom} {user?.nom}</div>
-                  <div style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>@{user?.mention_handle || user?.username} · {user?.role}</div>
+              <div className="user-menu">
+                <div className="user-menu-head">
+                  <div className="user-menu-name">{user?.prenom} {user?.nom}</div>
+                  <div className="user-menu-sub">@{user?.mention_handle || user?.username} · {user?.role}</div>
                 </div>
-                <button onClick={() => { setUserMenuOpen(false); navigate('/app/profil'); }} style={menuItemStyle}>
+                <button onClick={() => { setUserMenuOpen(false); navigate('/app/profil'); }} className="user-menu-item">
                   <i className="bi bi-person-circle"></i> Mon profil
                 </button>
-                <button onClick={() => { setUserMenuOpen(false); setShowHandleDialog(true); }} style={menuItemStyle}>
+                <button onClick={() => { setUserMenuOpen(false); setShowHandleDialog(true); }} className="user-menu-item">
                   <i className="bi bi-at"></i> Mon @-handle
                 </button>
-                <button onClick={() => { setUserMenuOpen(false); navigate('/change-password'); }} style={menuItemStyle}>
+                <button onClick={() => { setUserMenuOpen(false); navigate('/change-password'); }} className="user-menu-item">
                   <i className="bi bi-shield-lock"></i> Changer le mot de passe
                 </button>
                 <div style={{ borderTop: '1px solid var(--cds-ui-03)' }}>
-                  <button onClick={() => { setUserMenuOpen(false); handleLogout(); }} style={{ ...menuItemStyle, color: 'var(--cds-support-error)' }}>
+                  <button onClick={() => { setUserMenuOpen(false); handleLogout(); }} className="user-menu-item user-menu-item-danger">
                     <i className="bi bi-box-arrow-right"></i> {t('auth.logout')}
                   </button>
                 </div>
@@ -219,16 +214,15 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   return (
                     <div key={item.path}>
                       <NavLink to={item.path} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} end={item.path === '/app'}>
-                        <i className={`bi ${item.icon}`}></i>{item.label}
+                        <i className={`bi ${item.icon}`}></i>{menuLabel(item.module, item.label)}
                       </NavLink>
                       {children.map(child => (
                         <NavLink
                           key={child.path}
                           to={child.path}
-                          className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                          style={{ paddingLeft: '2.5rem', fontSize: '0.8125rem' }}
+                          className={({ isActive }) => `nav-link nav-link-nested ${isActive ? 'active' : ''}`}
                         >
-                          <i className={`bi ${child.icon}`} style={{ fontSize: '0.875rem' }}></i>{child.label}
+                          <i className={`bi ${child.icon}`}></i>{menuLabel(child.module, child.label)}
                         </NavLink>
                       ))}
                     </div>
@@ -242,18 +236,20 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <div className="sidebar-footer">
           <FacilitySelector />
           <div className="user-info"><div>{user?.prenom} {user?.nom}</div><div><span className="tag tag-blue">{user?.role}</span></div></div>
-          <button className="btn-secondary" style={{ width: '100%', fontSize: '0.75rem' }} onClick={handleLogout}><i className="bi bi-box-arrow-right"></i> {t('auth.logout')}</button>
+          <button className="btn-secondary w-100 text-xs" onClick={handleLogout}><i className="bi bi-box-arrow-right"></i> {t('auth.logout')}</button>
         </div>
       </nav>
 
       <main className="main-content" style={impersonating ? { marginTop: `calc(var(--cds-header-height) + 36px)` } : {}}>
         {onboardingPending && (
-          <div style={{ background: 'var(--cds-support-info)', color: '#fff', padding: '0.5rem 1rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.8125rem', marginBottom: '1rem' }}>
-            <span><i className="bi bi-info-circle" style={{ marginRight: '0.5rem' }}></i>Votre établissement n'est pas encore configuré.</span>
-            <button onClick={() => setShowOnboarding(true)} style={{ background: '#fff', color: 'var(--cds-support-info)', border: 'none', padding: '0.25rem 0.75rem', fontSize: '0.75rem', cursor: 'pointer', fontWeight: 600 }}>Configurer maintenant</button>
+          <div className="notification notification-info setup-banner">
+            <span><i className="bi bi-info-circle me-2"></i>{t('shell.setup_pending')}</span>
+            <button onClick={() => setShowOnboarding(true)} className="btn-primary btn-sm">{t('shell.setup_now')}</button>
           </div>
         )}
-        {children}
+        {/* Keyed by language: the page remounts on a switch, so dates and
+            labels in components that do not subscribe to it redraw too. */}
+        <Fragment key={locale}>{children}</Fragment>
       </main>
     </>
   );

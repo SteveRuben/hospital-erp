@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getConsultations, deleteConsultation } from '../services/api';
 import { useConfirm } from '../components/ConfirmDialog';
 import type { Consultation } from '../types';
+import { intlLocale } from '../i18n';
 
 export default function Consultations() {
   const [consultations, setConsultations] = useState<Consultation[]>([]);
@@ -37,7 +38,7 @@ export default function Consultations() {
           <tbody>
             {consultations.map((c: any) => (
               <tr key={c.id}>
-                <td>{new Date(c.date_consultation).toLocaleDateString('fr-FR')}</td>
+                <td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td>
                 <td>{c.patient_prenom} {c.patient_nom}</td>
                 <td>Dr. {c.medecin_prenom} {c.medecin_nom}</td>
                 <td>{c.service_nom || '-'}</td>
@@ -51,7 +52,7 @@ export default function Consultations() {
                   )}
                 </td>
                 <td>
-                  <button className="btn-icon" title="Prescrire un examen" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${c.patient_id}&consultation_id=${c.id}`)}><i className="bi bi-flask"></i></button>
+                  <button className="btn-icon" title="Prescrire un examen" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${c.patient_id}&consultation_id=${c.id}`)}><i className="bi bi-eyedropper"></i></button>
                   <button className="btn-icon" onClick={() => navigate(`/app/consultations/${c.id}/modifier`)}><i className="bi bi-pencil"></i></button>
                   <button className="btn-icon" onClick={() => handleDelete(c.id)}><i className="bi bi-trash"></i></button>
                 </td>

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+/* IBM Plex Sans + Bootstrap Icons are self-hosted: imported in main.tsx. */
 
 :root {
   /* Default theme = cds-blue. Other themes override --cds-interactive and
@@ -23,16 +23,55 @@
   --cds-header-bg: #161616;
   --cds-sidebar-width: 256px;
   --cds-header-height: 48px;
+
+  /* --- UI refresh 2026-12 : shared scales ------------------------------ */
+  /* Radius: softer than raw Carbon (0px), still sober for a clinical tool. */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* Elevation: tiles and cards sit just above the grey page surface. */
+  --elev-1: 0 1px 2px rgba(22, 22, 22, 0.06), 0 1px 3px rgba(22, 22, 22, 0.08);
+  --elev-2: 0 4px 12px rgba(22, 22, 22, 0.10), 0 2px 4px rgba(22, 22, 22, 0.06);
+  /* Spacing (4px grid). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  /* Type scale. Base body text stays 0.875rem (14px). */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  /* Status palette: same meaning on every page (queue, parcours, lab,
+     invoices). Each fg/bg pair passes WCAG AA (design-tokens.test.ts). */
+  --status-urgent-bg: #fff1f1;
+  --status-urgent-fg: #a2191f;
+  --status-waiting-bg: #fcf4d6;
+  --status-waiting-fg: #684e00;
+  --status-progress-bg: #edf5ff;
+  --status-progress-fg: #0043ce;
+  --status-done-bg: #defbe6;
+  --status-done-fg: #0e6027;
+  --status-cancelled-bg: #f4f4f4;
+  --status-cancelled-fg: #525252;
+  --status-neutral-bg: #ffffff;
+  --status-neutral-fg: #393939;
 }
 
 /* Per-tenant themes — selected via Configuration > Identité visuelle.
    Only the interactive accent + header background change; the rest of the
-   Carbon palette is preserved for legibility and contrast guarantees. */
+   Carbon palette is preserved for legibility and contrast guarantees.
+   Every accent must carry white button text at >= 4.5:1 (WCAG AA), checked
+   by src/test/design-tokens.test.ts. */
 :root[data-theme="cds-blue"]       { --cds-interactive: #0f62fe; --cds-header-bg: #161616; }
 :root[data-theme="medical-green"]  { --cds-interactive: #198038; --cds-header-bg: #044317; }
 :root[data-theme="royal-purple"]   { --cds-interactive: #8a3ffc; --cds-header-bg: #31135e; }
-:root[data-theme="coral"]          { --cds-interactive: #fa4d56; --cds-header-bg: #520408; }
-:root[data-theme="teal"]           { --cds-interactive: #1192e8; --cds-header-bg: #003a6d; }
+:root[data-theme="coral"]          { --cds-interactive: #ba4e00; --cds-header-bg: #520408; } /* was #fa4d56 (3.3:1 under white); not #da1e28 = the error red */
+:root[data-theme="teal"]           { --cds-interactive: #007d79; --cds-header-bg: #003a6d; } /* was #1192e8 (3.4:1 under white); a real teal, not a second blue */
 :root[data-theme="slate"]          { --cds-interactive: #525252; --cds-header-bg: #262626; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -45,6 +84,15 @@ body {
   font-size: 0.875rem;
   line-height: 1.4;
 }
+
+/* ===== FOCUS ===== */
+/* Keyboard focus is always visible, in the hospital's accent. Mouse clicks
+   do not show it (:focus-visible). */
+:focus-visible { outline: 2px solid var(--cds-interactive); outline-offset: 2px; }
+/* The accent is under 3:1 against several dark headers: white there. */
+.header :focus-visible { outline-color: #fff; }
+/* Containers that clip or scroll would cut an outset ring: draw it inside. */
+.user-menu :focus-visible, .sidebar :focus-visible, .data-table :focus-visible { outline-offset: -2px; }
 
 /* ===== HEADER ===== */
 .header {
@@ -64,9 +112,11 @@ body {
   font-size: 0.875rem; height: 32px;
 }
 .header-search input::placeholder { color: #a8a8a8; }
-.header-search input:focus { outline: 2px solid var(--cds-interactive); background: #393939; }
+.header-search input:focus { outline: 2px solid #fff; outline-offset: -2px; background: #393939; }
 .header-search i { position: absolute; left: 0.5rem; top: 50%; transform: translateY(-50%); color: #a8a8a8; }
 .header-actions { display: flex; align-items: center; gap: 0.25rem; }
+.header-locale { background: none; border: none; color: #c6c6c6; font-size: var(--text-xs); cursor: pointer; padding: var(--space-1); }
+.header-locale option { color: #161616; }
 .header-actions button {
   background: none; border: none; color: #c6c6c6; cursor: pointer;
   width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
@@ -144,44 +194,53 @@ body {
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 1.5rem;
 }
-.page-title { font-size: 1.75rem; font-weight: 400; color: var(--cds-text-primary); }
+.page-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.page-title { font-size: var(--text-2xl); font-weight: 600; color: var(--cds-text-primary); line-height: 1.3; }
 
 /* ===== BUTTONS ===== */
 .btn-primary {
   background: var(--cds-interactive); color: #fff; border: none;
-  padding: 0.6875rem 1rem; font-size: 0.875rem; font-weight: 400;
+  padding: 0.6875rem 1rem; font-size: 0.875rem; font-weight: 500;
   cursor: pointer; display: inline-flex; align-items: center; gap: 0.5rem;
+  border-radius: var(--radius-sm);
 }
-.btn-primary:hover { background: #0353e9; }
+/* Darken the hospital's own accent (a fixed blue here turned coral/teal
+   buttons blue on hover). */
+.btn-primary:hover:not(:disabled) { background: var(--cds-interactive); filter: brightness(0.88); }
 .btn-secondary {
   background: #393939; color: #fff; border: none;
   padding: 0.6875rem 1rem; font-size: 0.875rem; cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 .btn-secondary:hover { background: #474747; }
 .btn-danger {
   background: var(--cds-support-error); color: #fff; border: none;
   padding: 0.6875rem 1rem; font-size: 0.875rem; cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 .btn-danger:hover { background: #ba1b23; }
 .btn-ghost {
   background: transparent; color: var(--cds-interactive); border: none;
   padding: 0.5rem; font-size: 0.875rem; cursor: pointer;
+  border-radius: var(--radius-sm);
 }
 .btn-ghost:hover { background: var(--cds-ui-01); }
 .btn-sm { padding: 0.25rem 0.5rem; font-size: 0.75rem; }
 .btn-icon {
   background: none; border: none; cursor: pointer; padding: 0.375rem;
   color: var(--cds-text-secondary); display: inline-flex; align-items: center;
+  border-radius: var(--radius-sm);
 }
 .btn-icon:hover { background: var(--cds-ui-01); color: var(--cds-text-primary); }
 
 /* ===== TABLES ===== */
 .data-table { width: 100%; border-collapse: collapse; background: var(--cds-ui-02); }
 .data-table thead th {
-  background: var(--cds-ui-03); padding: 0.75rem 1rem;
+  background: var(--cds-ui-01); padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--cds-ui-03);
   font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.16px; color: var(--cds-text-primary);
-  text-align: left; border: none;
+  text-align: left;
 }
 .data-table tbody td {
   padding: 0.75rem 1rem; border-bottom: 1px solid var(--cds-ui-03);
@@ -211,7 +270,7 @@ body {
 /* ===== CARDS / TILES ===== */
 .tile {
   background: var(--cds-ui-02); border: 1px solid var(--cds-ui-03);
-  padding: 1rem;
+  padding: 1rem; border-radius: var(--radius-md); box-shadow: var(--elev-1);
 }
 .tile-clickable { cursor: pointer; }
 .tile-clickable:hover { background: var(--cds-hover-row); }
@@ -219,6 +278,25 @@ body {
 .stat-tile .stat-value { font-size: 2rem; font-weight: 300; line-height: 1.2; }
 .stat-tile .stat-label { font-size: 0.75rem; color: var(--cds-text-secondary); margin-top: 0.25rem; }
 .stat-tile .stat-icon { font-size: 1.5rem; }
+/* Count colours: the status text tones (AA on white), never the yellow
+   support colour (#f1c21b is 1.6:1 on white). */
+.stat-value-waiting { color: var(--status-waiting-fg); }
+.stat-value-progress { color: var(--status-progress-fg); }
+.stat-value-done { color: var(--status-done-fg); }
+.stat-value-urgent { color: var(--status-urgent-fg); }
+/* Dashboard KPI cards (Bootstrap row/col grid around them). */
+.stat-card {
+  background: var(--cds-ui-02); border: 1px solid var(--cds-ui-03);
+  border-radius: var(--radius-md); box-shadow: var(--elev-1);
+  padding: var(--space-4); height: 100%;
+}
+.stat-card .stat-value { font-size: var(--text-xl); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.stat-card .stat-label { font-size: var(--text-xs); color: var(--cds-text-secondary); margin-top: var(--space-1); }
+.stat-card .stat-icon {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: var(--radius-md);
+  display: flex; align-items: center; justify-content: center; font-size: 1.25rem;
+}
+.stat-icon-accent { background: var(--cds-ui-01); color: var(--cds-interactive); }
 
 /* ===== TABS ===== */
 .tabs { border-bottom: 2px solid var(--cds-ui-03); display: flex; margin-bottom: 1rem; }
@@ -259,21 +337,24 @@ body {
   border: none; border-bottom: 1px solid var(--cds-ui-04);
   background: var(--cds-field-01); font-size: 0.875rem;
   color: var(--cds-text-primary);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
-.form-input:focus { outline: none; border-bottom: 2px solid var(--cds-interactive); }
+.form-input:focus { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
 .form-select {
   width: 100%; padding: 0.6875rem 1rem;
   border: none; border-bottom: 1px solid var(--cds-ui-04);
   background: var(--cds-field-01); font-size: 0.875rem;
   color: var(--cds-text-primary); appearance: auto;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
-.form-select:focus { outline: none; border-bottom: 2px solid var(--cds-interactive); }
+.form-select:focus { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
 .form-textarea {
   width: 100%; padding: 0.6875rem 1rem;
   border: 1px solid var(--cds-ui-04); background: var(--cds-field-01);
   font-size: 0.875rem; font-family: inherit; resize: vertical;
+  border-radius: var(--radius-sm);
 }
-.form-textarea:focus { outline: 2px solid var(--cds-interactive); }
+.form-textarea:focus { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
 
 /* ===== MODAL ===== */
 .modal-overlay {
@@ -284,13 +365,14 @@ body {
 .modal-container {
   background: var(--cds-ui-02); width: 100%; max-width: 640px;
   max-height: 80vh; overflow-y: auto;
+  border-radius: var(--radius-md); box-shadow: var(--elev-2);
 }
 .modal-container.modal-lg { max-width: 800px; }
 .modal-header {
   display: flex; justify-content: space-between; align-items: center;
   padding: 1rem 1.5rem; border-bottom: 1px solid var(--cds-ui-03);
 }
-.modal-header h3 { font-size: 1.25rem; font-weight: 400; }
+.modal-header h3 { font-size: var(--text-xl); font-weight: 600; }
 .modal-body { padding: 1.5rem; }
 .modal-footer {
   display: flex; justify-content: flex-end; gap: 0;
@@ -302,16 +384,24 @@ body {
 .patient-banner {
   background: var(--cds-ui-02); border: 1px solid var(--cds-ui-03);
   padding: 1rem 1.5rem; display: flex; align-items: center; gap: 1rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1rem; flex-wrap: wrap;
+  border-radius: var(--radius-md); box-shadow: var(--elev-1);
 }
 .patient-avatar {
   width: 48px; height: 48px; border-radius: 50%;
   background: var(--cds-ui-03); display: flex; align-items: center;
   justify-content: center; font-size: 1.25rem; color: var(--cds-text-secondary);
 }
-.patient-info h2 { font-size: 1.25rem; font-weight: 600; }
-.patient-info .patient-meta { font-size: 0.75rem; color: var(--cds-text-secondary); display: flex; gap: 1rem; margin-top: 0.25rem; }
-.patient-actions { margin-left: auto; display: flex; gap: 0.5rem; }
+.patient-avatar { flex-shrink: 0; }
+/* Long hyphenated names wrap instead of pushing the actions off-screen. */
+.patient-info { flex: 1 1 240px; min-width: 0; }
+.patient-info h2 { font-size: 1.25rem; font-weight: 600; overflow-wrap: anywhere; }
+.patient-info .patient-meta { font-size: 0.75rem; color: var(--cds-text-secondary); display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-top: 0.25rem; }
+.patient-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+@media (max-width: 768px) {
+  .patient-banner { padding: 1rem; }
+  .patient-actions { margin-left: 0; width: 100%; }
+}
 
 /* ===== TIMELINE ===== */
 .timeline { position: relative; padding-left: 2rem; }
@@ -330,7 +420,12 @@ body {
 
 /* ===== KANBAN ===== */
 .kanban { display: flex; gap: 1rem; overflow-x: auto; }
-.kanban-column { flex: 1; min-width: 200px; background: var(--cds-ui-01); padding: 0.75rem; }
+.kanban-column { flex: 1; min-width: 200px; background: var(--cds-ui-01); padding: 0.75rem; border-radius: var(--radius-md); }
+@media (max-width: 768px) {
+  /* One column per screen, the next one peeking in: swipe through the board. */
+  .kanban { scroll-snap-type: x mandatory; }
+  .kanban-column { flex: 0 0 85%; scroll-snap-align: start; }
+}
 .kanban-column-header {
   font-size: 0.75rem; font-weight: 600; text-transform: uppercase;
   letter-spacing: 0.16px; margin-bottom: 0.75rem;
@@ -451,6 +546,29 @@ body {
 .mt-1 { margin-top: 0.5rem; }
 .mt-2 { margin-top: 1rem; }
 .p-0 { padding: 0; }
+/* Note: Bootstrap (loaded first, main.tsx) defines the mt-N, mb-N, p-N, gap-N, d-*, w-100,
+   flex-wrap and text-center utilities with !important, so its values win over same-named
+   rules here. Use Bootstrap's spacing utilities; only what Bootstrap lacks
+   is defined below. */
+.text-xs { font-size: var(--text-xs); }
+.text-sm { font-size: var(--text-sm); }
+.text-md { font-size: var(--text-md); }
+.text-lg { font-size: var(--text-lg); }
+.text-xl { font-size: var(--text-xl); }
+
+/* Status badge (components/StatusBadge.tsx). */
+.status-badge {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-2); border-radius: var(--radius-lg);
+  font-size: var(--text-xs); font-weight: 600; line-height: 1.4;
+  white-space: nowrap;
+}
+.status-urgent { background: var(--status-urgent-bg); color: var(--status-urgent-fg); }
+.status-waiting { background: var(--status-waiting-bg); color: var(--status-waiting-fg); }
+.status-progress { background: var(--status-progress-bg); color: var(--status-progress-fg); }
+.status-done { background: var(--status-done-bg); color: var(--status-done-fg); }
+.status-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled-fg); }
+.status-neutral { background: var(--status-neutral-bg); color: var(--status-neutral-fg); border: 1px solid var(--cds-ui-04); }
 
 .loading { display: flex; align-items: center; justify-content: center; padding: 3rem; }
 .spinner {
@@ -487,13 +605,102 @@ body {
 
   /* Header compact + on masque le nom (l'avatar suffit) pour gagner de la place. */
   .header { padding: 0 0.5rem; }
+  /* Room for every header control at 375px (bell + user menu were pushed off). */
+  .header-logo span { display: none; }
+  .header-search { margin: 0 0.25rem; min-width: 0; }
+  .header-actions { flex-shrink: 0; gap: 0; }
+  .header-locale { max-width: 3.25rem; }
   .header-user span { display: none; }
+
+  /* Page title on its own line, its actions (refresh, date...) below it. */
+  .page-header { flex-wrap: wrap; gap: var(--space-2); }
 
   /* Modales quasi pleine largeur. */
   .modal-container { max-width: 100%; margin: 0 0.5rem; }
+
+  /* Cibles tactiles >= 40px (gants, écrans bon marché). */
+  .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon,
+  .sidebar .nav-link, .menu-toggle, .header-actions button,
+  .form-input, .form-select { min-height: 40px; }
+  .btn-icon, .menu-toggle, .header-actions button { min-width: 40px; justify-content: center; }
 }
 
 
 /* ===== SIDEBAR GRID (Configuration page) ===== */
 .grid-sidebar { display: grid; grid-template-columns: 220px 1fr; gap: 1.5rem; }
 @media (max-width: 768px) { .grid-sidebar { grid-template-columns: 1fr; } }
+
+/* ===== RECEPTION PAGES (UI refresh 2026-12) =====
+   Classes that replaced inline styles on Login, Dashboard, Patients,
+   PatientForm, PatientDetail, FileAttente, Parcours and Layout. */
+.tile-roomy { padding: var(--space-5); }
+.label-hint { font-size: var(--text-xs); font-weight: 400; }
+.kanban-empty { text-align: center; padding: var(--space-4); font-size: var(--text-sm); }
+.kanban-meta { font-size: var(--text-xs); color: var(--cds-text-secondary); }
+
+/* Login */
+.login-brand { text-align: center; margin-bottom: var(--space-6); }
+.login-logo { height: 64px; width: auto; max-width: 200px; object-fit: contain; margin-bottom: var(--space-2); }
+.login-logo-icon { font-size: 2.5rem; color: var(--cds-interactive); }
+.login-pwd-input { padding-right: 2.5rem; }
+.login-pwd-toggle {
+  position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%);
+  background: none; border: none; cursor: pointer; padding: var(--space-1);
+  color: var(--cds-text-secondary); border-radius: var(--radius-sm);
+}
+.login-submit { width: 100%; margin-top: var(--space-4); justify-content: center; }
+.login-footnote { text-align: center; margin-top: var(--space-5); font-size: var(--text-xs); color: var(--cds-text-secondary); }
+
+/* Layout: banners and user menu */
+.impersonate-banner {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 200;
+  background: var(--cds-support-error); color: #fff;
+  height: 36px; padding: 0 var(--space-5); display: flex; align-items: center;
+  justify-content: center; gap: var(--space-4); font-size: var(--text-sm); font-weight: 500;
+  flex-wrap: nowrap;
+}
+.impersonate-banner-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banner-action { flex-shrink: 0; }
+@media (max-width: 768px) { .impersonate-banner { padding: 0 var(--space-2); gap: var(--space-2); } }
+.banner-action {
+  background: #fff; color: var(--cds-support-error); border: none; border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-3); font-size: var(--text-xs); cursor: pointer; font-weight: 600;
+}
+.setup-banner { align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.header-user-handle { font-size: var(--text-xs); color: #a8a8a8; margin-left: var(--space-1); }
+.header-user-chevron { font-size: 0.625rem; margin-left: var(--space-1); }
+.user-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; min-width: 200px;
+  background: var(--cds-ui-02); border: 1px solid var(--cds-ui-03);
+  border-radius: var(--radius-md); box-shadow: var(--elev-2); z-index: 1000;
+  color: var(--cds-text-primary); overflow: hidden;
+}
+.user-menu-head { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--cds-ui-03); }
+.user-menu-name { font-weight: 600; font-size: var(--text-sm); }
+.user-menu-sub { font-size: var(--text-xs); color: var(--cds-text-secondary); }
+.user-menu-item {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%;
+  padding: 10px var(--space-4); background: none; border: none; text-align: left;
+  cursor: pointer; font-size: var(--text-sm); color: inherit;
+}
+.user-menu-item:hover { background: var(--cds-ui-01); }
+.user-menu-item-danger { color: var(--cds-support-error); }
+.sidebar .nav-link.nav-link-nested { padding-left: 2.5rem; font-size: var(--text-sm); }
+.sidebar .nav-link.nav-link-nested i { font-size: var(--text-md); }
+
+/* PatientDetail */
+.pd-section-title { font-size: var(--text-md); font-weight: 600; }
+.pd-tab-title { font-size: var(--text-lg); font-weight: 600; }
+.pd-form-title { font-size: 0.9375rem; font-weight: 600; }
+.pd-card {
+  padding: var(--space-2); background: var(--cds-ui-01); border-radius: var(--radius-sm);
+  margin-bottom: 6px; font-size: var(--text-sm);
+}
+.pd-card-proposed { border: 1px dashed var(--cds-support-warning); }
+.pd-card.pd-card-form { margin-bottom: 0; margin-top: 6px; font-size: inherit; }
+.pd-summary { cursor: pointer; }
+.pd-history-item { padding: 6px var(--space-2); font-size: var(--text-xs); color: var(--cds-text-secondary); }
+.pd-list { margin: var(--space-1) 0; padding-left: 1.25rem; font-size: var(--text-sm); }
+.pd-dl { display: grid; grid-template-columns: 180px 1fr; gap: var(--space-2) var(--space-4); font-size: var(--text-md); }
+@media (max-width: 768px) { .pd-dl { grid-template-columns: 1fr; } }
+

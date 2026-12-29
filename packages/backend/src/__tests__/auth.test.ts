@@ -48,6 +48,7 @@ jest.unstable_mockModule('../services/session.js', () => ({
   blacklistToken: mockBlacklistToken,
   invalidateUserSessions: mockInvalidateUserSessions,
   getSessionTimeoutMs: jest.fn<() => Promise<number>>().mockResolvedValue(30 * 60 * 1000),
+  getSessionStoreStatus: () => ({ store: 'memory', redisConfigured: false, degraded: false, lastError: null }),
   invalidateSessionTimeoutCache: jest.fn<() => void>(),
   default: {
     isTokenBlacklisted: mockIsTokenBlacklisted,
@@ -223,5 +224,15 @@ describe('Auth integration — security guarantees', () => {
     // No Bearer prefix → rejected
     const res = await request(app).get('/api/auth/me').set('Authorization', 'token-no-prefix');
     expect(res.status).toBe(401);
+  });
+});
+
+describe('Content-Security-Policy', () => {
+  it('connect-src no longer allows the Google/jsDelivr CDNs (fonts and CSS are self-hosted)', async () => {
+    const res = await request(app).get('/api/auth/me');
+    const csp = String(res.headers['content-security-policy'] ?? '');
+    const connect = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src')) ?? '';
+    expect(connect).toContain("'self'");
+    expect(connect).not.toMatch(/googleapis|gstatic|jsdelivr/);
   });
 });

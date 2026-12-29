@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../services/api';
+import { intlLocale } from '../i18n';
 
 type Step = 'login' | 'otp' | 'dashboard' | 'book';
 
@@ -130,8 +131,8 @@ export default function Portail() {
                 {rdvs.map((r: any) => (
                   <div key={r.id} style={{ background: '#fff', border: '1px solid #e0e0e0', padding: '1rem 1.25rem', marginBottom: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <div>
-                      <div style={{ fontWeight: 500 }}>{new Date(r.date_rdv).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
-                      <div style={{ fontSize: '0.8125rem', color: '#525252' }}>{new Date(r.date_rdv).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} — {r.service_nom || 'Consultation'} {r.medecin_nom ? `• Dr. ${r.medecin_prenom} ${r.medecin_nom}` : ''}</div>
+                      <div style={{ fontWeight: 500 }}>{new Date(r.date_rdv).toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+                      <div style={{ fontSize: '0.8125rem', color: '#525252' }}>{new Date(r.date_rdv).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })} — {r.service_nom || 'Consultation'} {r.medecin_nom ? `• Dr. ${r.medecin_prenom} ${r.medecin_nom}` : ''}</div>
                       {r.motif && <div style={{ fontSize: '0.75rem', color: '#6f6f6f', marginTop: '0.25rem' }}>{r.motif}</div>}
                     </div>
                     <span style={{ padding: '0.25rem 0.75rem', borderRadius: '1rem', fontSize: '0.75rem', background: `${statutConfig[r.statut]?.color}20`, color: statutConfig[r.statut]?.color }}>{statutConfig[r.statut]?.label || r.statut}</span>

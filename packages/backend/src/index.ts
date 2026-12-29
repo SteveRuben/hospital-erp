@@ -17,6 +17,22 @@ import { scheduleMouvementIntegrityCheck } from './services/mouvement-integrity.
 
 const PORT = process.env.PORT || 5000;
 
+// Monitoring (Bet A): leave a searchable trace for every crash and restart.
+// `[PROCESS]` lines in Railway logs mark exactly when and why the process
+// went down, which is what explains "kicked out" reports after the fact.
+process.on('unhandledRejection', (reason) => {
+  console.error('[PROCESS] unhandledRejection:', reason instanceof Error ? reason.stack : reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[PROCESS] uncaughtException — exiting:', err.stack || err.message);
+  process.exit(1);
+});
+process.on('SIGTERM', () => {
+  console.log('[PROCESS] SIGTERM received (deploy or platform restart) — exiting');
+  process.exit(0);
+});
+console.log(`[PROCESS] starting pid=${process.pid} version=${process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || 'local'}`);
+
 const start = async () => {
   try {
     await initDB();

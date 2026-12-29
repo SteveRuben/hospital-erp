@@ -3,6 +3,7 @@ import api, { getVisites, getVisitesStats, createVisite, terminerVisite, getServ
 import PatientTypeahead from '../components/PatientTypeahead';
 import { useSnackbar } from '../components/Snackbar';
 import type { Service } from '../types';
+import { intlLocale } from '../i18n';
 
 interface RefItem { code: string; libelle: string }
 
@@ -80,7 +81,7 @@ export default function Visites() {
               <td className="fw-600">{v.patient_prenom} {v.patient_nom}</td>
               <td>{v.service_nom || '-'}</td>
               <td><span className={`tag ${TYPE_TAG[v.type_visite] || 'tag-gray'}`}>{labelFor(v.type_visite)}</span></td>
-              <td>{new Date(v.date_debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</td>
+              <td>{new Date(v.date_debut).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</td>
               <td>{elapsed(v.date_debut)}</td>
               <td><button className="btn-ghost btn-sm" onClick={() => handleTerminer(v.id)}>Terminer ✓</button></td>
             </tr>

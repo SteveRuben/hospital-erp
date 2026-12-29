@@ -4,6 +4,7 @@ import {
   type ExamenFichierRow,
 } from '../services/api';
 import { useConfirm } from './ConfirmDialog';
+import { intlLocale } from '../i18n';
 
 interface Props {
   examenId: number;
@@ -143,7 +144,7 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
                       <a href={f.fichier_url} target="_blank" rel="noopener noreferrer">{f.fichier_nom}</a>
                     </td>
                     <td className="text-muted" style={{ fontSize: '0.6875rem' }}>{fmtSize(f.fichier_taille)}</td>
-                    <td className="text-muted" style={{ fontSize: '0.6875rem' }}>{new Date(f.created_at).toLocaleString('fr-FR')}</td>
+                    <td className="text-muted" style={{ fontSize: '0.6875rem' }}>{new Date(f.created_at).toLocaleString(intlLocale())}</td>
                     <td style={{ width: 32 }}>
                       <button type="button" className="btn-icon" onClick={() => handleDelete(f.id)} title="Supprimer"><i className="bi bi-trash text-danger"></i></button>
                     </td>

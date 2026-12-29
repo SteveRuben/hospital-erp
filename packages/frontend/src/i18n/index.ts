@@ -1,7 +1,7 @@
 /**
  * Lightweight i18n. No external dep (intentional — the dictionary is small,
  * the app ships fast). Supports:
- *   - locale persistence via localStorage + system-locale fallback
+ *   - locale persistence via localStorage; French until the user picks one
  *   - reactive `useTranslation()` hook so components re-render on locale switch
  *   - `{{name}}` placeholder interpolation: t('hello', { name: 'Jean' })
  *   - graceful fallback chain: requested → fr → key (never blanks the UI)
@@ -20,8 +20,9 @@ const translations: Record<Locale, Record<string, string>> = { fr, en, es, pt };
 function detectInitial(): Locale {
   const stored = localStorage.getItem('locale') as Locale | null;
   if (stored && translations[stored]) return stored;
-  const sys = navigator.language?.slice(0, 2) as Locale | undefined;
-  if (sys && translations[sys]) return sys;
+  // Not the browser's language: only part of the app is translated, and an
+  // English browser would get a half-French, half-English UI. French until
+  // the user picks a language in the header.
   return 'fr';
 }
 
@@ -49,6 +50,10 @@ export const setLocale = (locale: Locale): void => {
 };
 
 export const getLocale = (): Locale => currentLocale;
+
+const INTL_TAGS: Record<Locale, string> = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', pt: 'pt-PT' };
+/** BCP 47 tag for Intl / toLocale*String in the user's chosen language. */
+export const intlLocale = (): string => INTL_TAGS[currentLocale];
 
 export const availableLocales: Array<{ code: Locale; label: string }> = [
   { code: 'fr', label: 'Français' },

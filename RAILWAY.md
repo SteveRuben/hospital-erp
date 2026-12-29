@@ -50,7 +50,7 @@ Optional but recommended:
 
 | Variable | Value | Why |
 |----------|-------|-----|
-| `REDIS_URL` | `redis://...` | Without it, session blacklist is single-instance only |
+| `REDIS_URL` | `redis://default:<pass>@redis.railway.internal:6379` (Railway Redis service, private URL) | Without it, token revocations (logout) and inactivity tracking are lost on every restart. If Redis goes down the app falls back to in-memory automatically; `/api/health` then reports `"sessionStore":"degraded"` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | your SMTP provider | Email notifications (RDV reminders, lab results) — falls back to console log |
 | `SMS_PROVIDER` / `SMS_API_KEY` / `SMS_API_URL` / `SMS_SENDER_ID` | your SMS provider | SMS notifications — falls back to console log |
 
@@ -70,9 +70,10 @@ railway variables set DB_POOL_MAX=10
 railway up                        # or push to your linked GitHub branch
 ```
 
-`config/init.ts` runs at boot and creates all tables (idempotent
-`CREATE TABLE IF NOT EXISTS` + seeds default admin user). The first
-deploy may take 30–60s as init runs.
+The start command runs `prisma migrate deploy` (creates the schema on a
+fresh database), then the app, whose `config/init.ts` only seeds default
+data (admin user, habilitations, menus, reference lists). The first deploy
+may take 30–60s while migrations apply.
 
 Default admin credentials on a fresh database:
 - Username: `admin`

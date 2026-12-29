@@ -18,6 +18,22 @@ export interface AuthRequest extends Request {
 }
 
 // OWASP A01 - Authentication with session management (async for Redis)
+/**
+ * User id from a correctly signed, unexpired Bearer token, or null. No
+ * blacklist or session lookup: only for choosing a rate-limit bucket, never
+ * for authorisation (authenticate() still runs on every protected route).
+ */
+export function verifiedUserId(req: Request): number | null {
+  const h = req.headers.authorization;
+  if (!h?.startsWith('Bearer ')) return null;
+  try {
+    const d = jwt.verify(h.substring(7), JWT_SECRET, { algorithms: [JWT_ALGORITHM], maxAge: '24h' }) as JWTPayload;
+    return typeof d.id === 'number' && d.id > 0 ? d.id : null;
+  } catch {
+    return null;
+  }
+}
+
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
   

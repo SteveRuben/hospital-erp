@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import api, { getTarifs, getFactures, getFacture, createPaiement, printFacture } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import PaymentModal from '../components/PaymentModal';
+import { useMoney } from '../components/format';
+import { intlLocale } from '../i18n';
 
 interface RefItem { code: string; libelle: string }
 type PaymentMode = 'mobile_money' | 'carte' | 'virement' | 'especes' | 'assurance';
@@ -21,6 +23,7 @@ interface CaisseItem {
 }
 
 export default function Facturation() {
+  const fmt = useMoney();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'caisse' | 'factures' | 'tarifs' | 'detail'>('caisse');
   const { showSnackbar } = useSnackbar();
@@ -71,7 +74,7 @@ export default function Facturation() {
     const { examen } = paymentTarget;
     setCaisseItems(prev => prev.filter(p => !(p.id === examen.id && p.entity_type === examen.entity_type)));
     const modeLabel = info.assurance
-      ? `Assurance ${info.assurance}${info.co_paiement ? ` (co-paiement ${info.co_paiement.toLocaleString('fr-FR')} XOF restant)` : ''}`
+      ? `Assurance ${info.assurance}${info.co_paiement ? ` (co-paiement ${info.co_paiement.toLocaleString(intlLocale())} XOF restant)` : ''}`
       : modesPaiement.find(m => m.code.toLowerCase() === info.mode.toLowerCase())?.libelle ?? info.mode;
     setLastPayment({
       type: 'examen',
@@ -101,7 +104,7 @@ export default function Facturation() {
         mode: modeLabel,
         at: new Date(),
       });
-      showSnackbar(`✓ Paiement de ${montant.toLocaleString('fr-FR')} XOF enregistré (${modeLabel})`, 'success');
+      showSnackbar(`✓ Paiement de ${montant.toLocaleString(intlLocale())} XOF enregistré (${modeLabel})`, 'success');
       setShowModal(null);
       viewDetail(paiementForm.facture_id);
       loadAll();
@@ -110,7 +113,6 @@ export default function Facturation() {
     }
   };
 
-  const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF' }).format(n);
 
   // Print a receipt for a specific payment
   const printRecuPaiement = (facture: any, paiement: any, numero: number) => {
@@ -129,9 +131,9 @@ td{padding:0.5rem;border-bottom:1px solid #e0e0e0}
 .badge-paid{background:#d4edda;color:#155724}
 @media print{body{margin:0}}</style></head><body>
 <div class="header"><div><h1>Hospital ERP</h1><p>Reçu de paiement N° ${numero}/${facture.paiements.length}</p><p>Facture: ${facture.numero}</p></div>
-<div style="text-align:right"><p>Date: ${new Date(paiement.date_paiement).toLocaleString('fr-FR')}</p>
+<div style="text-align:right"><p>Date: ${new Date(paiement.date_paiement).toLocaleString(intlLocale())}</p>
 <p>Patient: ${facture.patient_prenom} ${facture.patient_nom}</p></div></div>
-<div class="amount">${new Intl.NumberFormat('fr-FR').format(parseFloat(paiement.montant))} XOF</div>
+<div class="amount">${new Intl.NumberFormat(intlLocale()).format(parseFloat(paiement.montant))} XOF</div>
 <table><tbody>
 <tr><td><strong>Mode de paiement</strong></td><td>${paiement.mode_paiement}</td></tr>
 <tr><td><strong>Référence</strong></td><td>${paiement.reference || '-'}</td></tr>
@@ -139,12 +141,12 @@ td{padding:0.5rem;border-bottom:1px solid #e0e0e0}
 ${paiement.notes ? `<tr><td><strong>Notes</strong></td><td>${paiement.notes}</td></tr>` : ''}
 </tbody></table>
 <table><thead><tr><th>Récapitulatif facture</th><th style="text-align:right">Montant</th></tr></thead><tbody>
-<tr><td>Total facture</td><td style="text-align:right">${new Intl.NumberFormat('fr-FR').format(parseFloat(facture.montant_total))} XOF</td></tr>
-<tr><td>Total payé (${facture.paiements.length} paiement${facture.paiements.length > 1 ? 's' : ''})</td><td style="text-align:right;color:green">${new Intl.NumberFormat('fr-FR').format(totalPaye)} XOF</td></tr>
-<tr><td><strong>Reste à payer</strong></td><td style="text-align:right;color:${reste > 0 ? 'red' : 'green'};font-weight:600">${new Intl.NumberFormat('fr-FR').format(reste)} XOF</td></tr>
+<tr><td>Total facture</td><td style="text-align:right">${new Intl.NumberFormat(intlLocale()).format(parseFloat(facture.montant_total))} XOF</td></tr>
+<tr><td>Total payé (${facture.paiements.length} paiement${facture.paiements.length > 1 ? 's' : ''})</td><td style="text-align:right;color:green">${new Intl.NumberFormat(intlLocale()).format(totalPaye)} XOF</td></tr>
+<tr><td><strong>Reste à payer</strong></td><td style="text-align:right;color:${reste > 0 ? 'red' : 'green'};font-weight:600">${new Intl.NumberFormat(intlLocale()).format(reste)} XOF</td></tr>
 </tbody></table>
 <p style="text-align:center;margin-top:1rem"><span class="badge ${reste <= 0 ? 'badge-paid' : 'badge-partial'}">${reste <= 0 ? 'FACTURE SOLDÉE' : 'PAIEMENT PARTIEL'}</span></p>
-<div class="footer"><p>Document généré automatiquement par Hospital ERP — ${new Date().toLocaleString('fr-FR')}</p></div></body></html>`;
+<div class="footer"><p>Document généré automatiquement par Hospital ERP — ${new Date().toLocaleString(intlLocale())}</p></div></body></html>`;
     const w = window.open('', '_blank');
     if (w) { w.document.write(html); w.document.close(); w.print(); }
   };
@@ -186,7 +188,7 @@ ${paiement.notes ? `<tr><td><strong>Notes</strong></td><td>${paiement.notes}</td
                 <div style={{ fontSize: '0.8125rem', marginTop: '0.125rem' }}>
                   {lastPayment.libelle} — <strong>{fmt(lastPayment.montant)}</strong> par {lastPayment.mode}
                   <span className="text-muted" style={{ marginLeft: '0.5rem', fontSize: '0.75rem' }}>
-                    {lastPayment.at.toLocaleTimeString('fr-FR')}
+                    {lastPayment.at.toLocaleTimeString(intlLocale())}
                   </span>
                 </div>
               </div>
@@ -216,7 +218,7 @@ ${paiement.notes ? `<tr><td><strong>Notes</strong></td><td>${paiement.notes}</td
                     </span>
                   </td>
                   <td>{item.label}</td>
-                  <td>{new Date(item.date).toLocaleDateString('fr-FR')}</td>
+                  <td>{new Date(item.date).toLocaleDateString(intlLocale())}</td>
                   <td className="fw-600">{item.montant ? fmt(Number(item.montant)) : '-'}</td>
                   <td>
                     {item.entity_type === 'examen' ? (
@@ -247,7 +249,7 @@ ${paiement.notes ? `<tr><td><strong>Notes</strong></td><td>${paiement.notes}</td
         <table className="data-table"><thead><tr><th>N°</th><th>Date</th><th>Patient</th><th>Total</th><th>Payé</th><th>Reste</th><th>Statut</th><th></th></tr></thead>
           <tbody>{factures.map((f: any) => (
             <tr key={f.id} style={{ cursor: 'pointer' }} onClick={() => viewDetail(f.id)}>
-              <td className="fw-600">{f.numero}</td><td>{new Date(f.date_facture).toLocaleDateString('fr-FR')}</td><td>{f.patient_prenom} {f.patient_nom}</td>
+              <td className="fw-600">{f.numero}</td><td>{new Date(f.date_facture).toLocaleDateString(intlLocale())}</td><td>{f.patient_prenom} {f.patient_nom}</td>
               <td>{fmt(parseFloat(f.montant_total))}</td><td className="text-success">{fmt(parseFloat(f.montant_paye))}</td><td className="text-danger">{fmt(parseFloat(f.montant_total) - parseFloat(f.montant_paye))}</td>
               <td><span className={`tag ${statutConfig[f.statut]?.tag}`}>{statutConfig[f.statut]?.label}</span></td>
               <td onClick={e => e.stopPropagation()}><button className="btn-icon" onClick={() => printFacture(f.id)} title="Imprimer"><i className="bi bi-printer"></i></button></td>
@@ -268,7 +270,7 @@ ${paiement.notes ? `<tr><td><strong>Notes</strong></td><td>${paiement.notes}</td
         <div>
           <div className="tile mb-2" style={{ padding: '1.5rem' }}>
             <div className="d-flex justify-between align-center mb-2">
-              <div><h3 style={{ fontSize: '1.125rem' }}>Facture {detail.numero}</h3><p className="text-muted">{detail.patient_prenom} {detail.patient_nom} — {new Date(detail.date_facture).toLocaleDateString('fr-FR')}</p></div>
+              <div><h3 style={{ fontSize: '1.125rem' }}>Facture {detail.numero}</h3><p className="text-muted">{detail.patient_prenom} {detail.patient_nom} — {new Date(detail.date_facture).toLocaleDateString(intlLocale())}</p></div>
               <div className="d-flex gap-1">
                 <span className={`tag ${statutConfig[detail.statut]?.tag}`}>{statutConfig[detail.statut]?.label}</span>
                 <button className="btn-ghost btn-sm" onClick={() => printFacture(detail.id)}><i className="bi bi-printer"></i> Imprimer</button>
@@ -285,7 +287,7 @@ ${paiement.notes ? `<tr><td><strong>Notes</strong></td><td>${paiement.notes}</td
               <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.75rem' }}>Historique des paiements ({detail.paiements.length})</h4>
               <table className="data-table"><thead><tr><th>Date</th><th>Montant</th><th>Mode</th><th>Référence</th><th>Reçu par</th><th>Notes</th><th></th></tr></thead>
                 <tbody>{detail.paiements.map((p: any, idx: number) => <tr key={p.id}>
-                  <td>{new Date(p.date_paiement).toLocaleString('fr-FR')}</td>
+                  <td>{new Date(p.date_paiement).toLocaleString(intlLocale())}</td>
                   <td className="text-success fw-600">{fmt(parseFloat(p.montant))}</td>
                   <td><span className="tag tag-gray">{p.mode_paiement}</span></td>
                   <td style={{ fontSize: '0.75rem' }}>{p.reference || '-'}</td>

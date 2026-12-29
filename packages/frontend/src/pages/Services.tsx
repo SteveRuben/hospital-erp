@@ -4,6 +4,7 @@ import { getServices, deleteService } from '../services/api';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useSnackbar } from '../components/Snackbar';
 import type { Service } from '../types';
+import { intlLocale } from '../i18n';
 
 export default function Services() {
   const [services, setServices] = useState<any[]>([]);
@@ -25,7 +26,7 @@ export default function Services() {
     if (ok) { await deleteService(id); showSnackbar('Service supprimé', 'success'); loadServices(); }
   };
 
-  const fmt = (n: number) => n ? new Intl.NumberFormat('fr-FR').format(n) + ' XAF' : '-';
+  const fmt = (n: number) => n ? new Intl.NumberFormat(intlLocale()).format(n) + ' XAF' : '-';
 
   // Group: parents (no parent_id) and their children
   const parents = services.filter(s => !s.parent_id);

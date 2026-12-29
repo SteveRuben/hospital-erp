@@ -2,7 +2,8 @@
  * Session Management Service
  * - JWT token blacklist (revocation)
  * - Server-side session timeout tracking
- * - Uses Redis when REDIS_URL is configured, falls back to in-memory Map
+ * - Uses Redis when REDIS_URL is configured and reachable, otherwise the
+ *   in-memory Maps (also used as a fallback during Redis outages)
  */
 
 import RedisLib from 'ioredis';
@@ -45,30 +46,81 @@ export function invalidateSessionTimeoutCache(): void {
   cacheExpiresAt = 0;
 }
 
-// Redis client (null if not configured)
+// Redis client. The client is kept for the whole process lifetime and
+// ioredis reconnects on its own; `redisReady` tracks whether it can serve
+// commands right now. While it is not ready (not configured, still
+// connecting, or temporarily down) every call uses the in-memory store, so
+// a Redis outage degrades to single-instance behaviour instead of hanging
+// or failing authenticated requests.
 let redis: any = null;
+let redisReady = false;
+let redisLastError: string | null = null;
 
 if (process.env.REDIS_URL) {
   try {
     redis = new (Redis as any)(process.env.REDIS_URL, {
-      maxRetriesPerRequest: 3,
+      // Railway private networking (redis.railway.internal) resolves to IPv6
+      // only; family 0 lets the resolver pick IPv4 or IPv6.
+      family: 0,
       lazyConnect: true,
+      connectTimeout: 5000,
+      // Never let a session lookup stall a request for long: fail fast and
+      // fall back to memory while ioredis reconnects in the background.
+      commandTimeout: 1000,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
       retryStrategy: (times: number) => Math.min(times * 200, 5000),
     });
-    redis.connect().then(() => {
-      console.log('[SESSION] Redis connected — distributed session management active');
-    }).catch((err: Error) => {
-      console.warn('[SESSION] Redis connection failed, falling back to in-memory:', err.message);
-      redis = null;
+    redis.on('ready', () => {
+      redisReady = true;
+      redisLastError = null;
+      console.log('[SESSION] Redis ready — sessions and token revocations survive restarts');
     });
-  } catch {
+    redis.on('error', (err: Error) => {
+      redisLastError = err.message;
+    });
+    redis.on('close', () => {
+      if (redisReady) console.warn('[SESSION] Redis connection lost — using in-memory store until it reconnects');
+      redisReady = false;
+    });
+    redis.connect().catch((err: Error) => {
+      redisLastError = err.message;
+      console.warn('[SESSION] Redis connection failed, using in-memory store meanwhile:', err.message);
+    });
+  } catch (err) {
     redis = null;
+    redisLastError = (err as Error).message;
   }
 } else {
   console.log('[SESSION] No REDIS_URL — using in-memory session store (single instance only)');
 }
 
-// In-memory fallback stores
+/** Redis is configured and currently able to serve commands. */
+function useRedis(): boolean {
+  return redis !== null && redisReady;
+}
+
+export type SessionStoreStatus = {
+  store: 'redis' | 'memory';
+  redisConfigured: boolean;
+  /** Configured but not currently usable — requests run on the in-memory fallback. */
+  degraded: boolean;
+  lastError: string | null;
+};
+
+export function getSessionStoreStatus(): SessionStoreStatus {
+  const configured = redis !== null;
+  return {
+    store: useRedis() ? 'redis' : 'memory',
+    redisConfigured: configured,
+    degraded: configured && !redisReady,
+    lastError: redisLastError,
+  };
+}
+
+// In-memory stores: the only store without Redis, and the fallback while
+// Redis is unavailable. Revocations are always written here as well, so a
+// token revoked during a Redis blip is still rejected by this instance.
 const memBlacklist = new Map<string, number>();
 const memSessions = new Map<number, number>();
 
@@ -77,7 +129,6 @@ const memSessions = new Map<number, number>();
 // in-memory fallback; sessions older than half a day are inert noise.
 const MEM_GC_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 setInterval(() => {
-  if (redis) return; // Redis handles TTL natively
   const now = Date.now();
   for (const [token, expiry] of memBlacklist) {
     if (expiry < now) memBlacklist.delete(token);
@@ -91,22 +142,14 @@ setInterval(() => {
  * Blacklist a token (e.g., on logout or password change)
  */
 export async function blacklistToken(token: string, expiresInMs: number): Promise<void> {
-  const ttlSec = Math.ceil(expiresInMs / 1000);
-  if (redis) {
+  memBlacklist.set(token, Date.now() + expiresInMs);
+  if (useRedis()) {
+    const ttlSec = Math.ceil(expiresInMs / 1000);
     await redis.set(`bl:${token}`, '1', 'EX', ttlSec).catch(() => {});
-  } else {
-    memBlacklist.set(token, Date.now() + expiresInMs);
   }
 }
 
-/**
- * Check if a token is blacklisted
- */
-export async function isTokenBlacklisted(token: string): Promise<boolean> {
-  if (redis) {
-    const val = await redis.get(`bl:${token}`).catch(() => null);
-    return val !== null;
-  }
+function isMemBlacklisted(token: string): boolean {
   const expiry = memBlacklist.get(token);
   if (!expiry) return false;
   if (expiry < Date.now()) { memBlacklist.delete(token); return false; }
@@ -114,14 +157,25 @@ export async function isTokenBlacklisted(token: string): Promise<boolean> {
 }
 
 /**
+ * Check if a token is blacklisted
+ */
+export async function isTokenBlacklisted(token: string): Promise<boolean> {
+  if (isMemBlacklisted(token)) return true;
+  if (useRedis()) {
+    const val = await redis.get(`bl:${token}`).catch(() => null);
+    return val !== null;
+  }
+  return false;
+}
+
+/**
  * Record user activity (call on each authenticated request)
  */
 export async function recordActivity(userId: number): Promise<void> {
-  if (redis) {
+  memSessions.set(userId, Date.now());
+  if (useRedis()) {
     const ttlSec = Math.floor((await getSessionTimeoutMs()) / 1000) * 2;
     await redis.set(`sess:${userId}`, String(Date.now()), 'EX', ttlSec).catch(() => {});
-  } else {
-    memSessions.set(userId, Date.now());
   }
 }
 
@@ -130,12 +184,14 @@ export async function recordActivity(userId: number): Promise<void> {
  */
 export async function isSessionExpired(userId: number): Promise<boolean> {
   const timeoutMs = await getSessionTimeoutMs();
-  if (redis) {
-    const val = await redis.get(`sess:${userId}`).catch(() => null);
-    if (!val) return false; // First request
-    return (Date.now() - parseInt(val)) > timeoutMs;
+  let lastActivity: number | undefined;
+  if (useRedis()) {
+    const val = await redis.get(`sess:${userId}`).catch(() => undefined);
+    // undefined = Redis errored: fall through to the in-memory record.
+    if (val === null) return false; // First request
+    if (val !== undefined) lastActivity = parseInt(val, 10);
   }
-  const lastActivity = memSessions.get(userId);
+  if (lastActivity === undefined) lastActivity = memSessions.get(userId);
   if (!lastActivity) return false;
   return (Date.now() - lastActivity) > timeoutMs;
 }
@@ -144,10 +200,9 @@ export async function isSessionExpired(userId: number): Promise<boolean> {
  * Invalidate all sessions for a user (e.g., password change)
  */
 export async function invalidateUserSessions(userId: number): Promise<void> {
-  if (redis) {
+  memSessions.delete(userId);
+  if (useRedis()) {
     await redis.del(`sess:${userId}`).catch(() => {});
-  } else {
-    memSessions.delete(userId);
   }
 }
 

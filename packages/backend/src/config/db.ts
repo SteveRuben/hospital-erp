@@ -2,7 +2,7 @@
  * Database client.
  *
  * Production code uses the `prisma` export. The legacy `pool` / `query` / `getClient`
- * exports remain ONLY for `config/init.ts` (boot-time DDL) and `config/reset-db.ts`
+ * exports remain ONLY for `config/init.ts` (boot-time seed data) and `config/reset-db.ts`
  * (dev-only destructive script). Both of those will be retired once init.ts is
  * replaced by `prisma migrate deploy` + a `prisma/seed.ts` script.
  *
@@ -36,7 +36,31 @@ export const pool = new Pool({
   connectionTimeoutMillis: 5000,
 });
 
-const adapter = new PrismaPg({ connectionString, ssl: useSsl ? { rejectUnauthorized: true } : false });
+// When Postgres drops an IDLE pooled connection (DB restart, failover,
+// network blip), pg.Pool emits 'error'. With no listener Node turns it into
+// an uncaught exception and the whole process exits: a 5-second database
+// hiccup became a full outage. The pool discards the broken client by
+// itself and reconnects on the next query, so logging is all that's needed.
+// Requests in flight still get their own error (→ 500 / health 503).
+function keepAliveOnIdleError(p: pg.Pool, name: string): void {
+  p.on('error', (err) => {
+    console.error(`[DB] idle connection error on ${name} pool (process kept alive):`, err.message);
+  });
+}
+keepAliveOnIdleError(pool, 'legacy');
+
+// Prisma gets a pool we own (instead of letting the adapter build one from
+// a config) so the same listener can be attached to it.
+const prismaPool = new Pool({
+  connectionString,
+  ssl: useSsl ? { rejectUnauthorized: true } : false,
+  max: poolMax,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000,
+});
+keepAliveOnIdleError(prismaPool, 'prisma');
+
+const adapter = new PrismaPg(prismaPool);
 
 declare global {
   var __prisma: PrismaClient | undefined;

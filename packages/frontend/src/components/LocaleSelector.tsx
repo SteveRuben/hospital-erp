@@ -1,8 +1,21 @@
 import { useState, useEffect } from 'react';
 import { getLocale, setLocale, availableLocales, Locale } from '../i18n';
 
+const PHONE = '(max-width: 768px)';
+const isPhone = () => typeof window.matchMedia === 'function' && window.matchMedia(PHONE).matches;
+
 export default function LocaleSelector() {
   const [current, setCurrent] = useState<Locale>(getLocale());
+  // Full names do not fit the phone header ("Englis"): show FR/EN/ES/PT there.
+  const [phone, setPhone] = useState(isPhone);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(PHONE);
+    const onChange = () => setPhone(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   useEffect(() => {
     const handler = () => setCurrent(getLocale());
@@ -20,11 +33,11 @@ export default function LocaleSelector() {
     <select
       value={current}
       onChange={e => handleChange(e.target.value as Locale)}
-      style={{ background: 'none', border: 'none', color: '#c6c6c6', fontSize: '0.75rem', cursor: 'pointer', padding: '0.25rem' }}
       title="Langue"
+      className="header-locale"
     >
       {availableLocales.map(l => (
-        <option key={l.code} value={l.code} style={{ color: '#161616' }}>{l.label}</option>
+        <option key={l.code} value={l.code} title={l.label}>{phone ? l.code.toUpperCase() : l.label}</option>
       ))}
     </select>
   );

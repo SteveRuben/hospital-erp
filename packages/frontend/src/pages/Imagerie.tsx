@@ -4,6 +4,7 @@ import PatientTypeahead from '../components/PatientTypeahead';
 import { useSnackbar } from '../components/Snackbar';
 import api from '../services/api';
 import type { Medecin } from '../types';
+import { intlLocale } from '../i18n';
 
 interface RefItem { code: string; libelle: string }
 
@@ -85,7 +86,7 @@ export default function Imagerie() {
                   </div>
                   <div style={{ padding: '0.75rem' }}>
                     <div style={{ fontWeight: 500, fontSize: '0.875rem' }}>{img.type_examen || 'Imagerie'}</div>
-                    <div style={{ fontSize: '0.75rem', color: '#525252' }}>{new Date(img.date_examen).toLocaleDateString('fr-FR')}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#525252' }}>{new Date(img.date_examen).toLocaleDateString(intlLocale())}</div>
                     {img.description && <div style={{ fontSize: '0.75rem', color: '#6f6f6f', marginTop: '0.25rem' }}>{img.description}</div>}
                   </div>
                 </div>
@@ -112,7 +113,7 @@ export default function Imagerie() {
               </div>
             )}
             <div style={{ padding: '0.75rem', background: '#161616', color: '#c6c6c6', fontSize: '0.8125rem' }}>
-              {showViewer.type_examen} — {new Date(showViewer.date_examen).toLocaleDateString('fr-FR')} {showViewer.medecin_nom ? `— Dr. ${showViewer.medecin_prenom} ${showViewer.medecin_nom}` : ''}
+              {showViewer.type_examen} — {new Date(showViewer.date_examen).toLocaleDateString(intlLocale())} {showViewer.medecin_nom ? `— Dr. ${showViewer.medecin_prenom} ${showViewer.medecin_nom}` : ''}
             </div>
           </div>
         </div>

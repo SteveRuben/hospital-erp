@@ -86,7 +86,7 @@ const sections = [
 <p>Cliquez sur le crayon pour modifier une consultation existante.</p>`
   },
   {
-    id: 'laboratoire', title: 'Laboratoire', icon: 'bi-flask',
+    id: 'laboratoire', title: 'Laboratoire', icon: 'bi-eyedropper',
     content: `<h3>Workflow des examens</h3>
 <p>Demandé → Prélèvement → Analyse → Résultat → Validé → Transmis</p>
 <h3>Vue Kanban</h3>

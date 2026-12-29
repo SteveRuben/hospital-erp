@@ -11,6 +11,7 @@ import {
   createChannel, lookupUsers, getChannelReceipts,
   type ChatChannel, type ChatMessage, type UserLookup, type ChannelReceipt,
 } from '../services/api';
+import { intlLocale } from '../i18n';
 
 /**
  * Staff chat page. Channels in a left sidebar, messages in the main area,
@@ -205,7 +206,7 @@ export default function Chat() {
                     <div style={{ background: m.author.id === user?.id ? 'var(--cds-interactive)' : 'var(--cds-ui-01)', color: m.author.id === user?.id ? '#fff' : 'inherit', padding: '0.5rem 0.75rem', borderRadius: '4px', maxWidth: '70%', position: 'relative' }}>
                       {m.author.id !== user?.id && <div style={{ fontSize: '0.6875rem', fontWeight: 600, marginBottom: '0.125rem', opacity: 0.8 }}>{m.author.prenom} {m.author.nom}</div>}
                       <div style={{ fontSize: '0.875rem' }}><MentionContent content={m.content} mentions={m.mentions} /></div>
-                      <div style={{ fontSize: '0.625rem', opacity: 0.7, marginTop: '0.25rem' }}>{new Date(m.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</div>
+                      <div style={{ fontSize: '0.625rem', opacity: 0.7, marginTop: '0.25rem' }}>{new Date(m.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</div>
                     </div>
                     {m.id === myLastId && m.author.id === user?.id && others.length > 0 && (() => {
                       const n = readByCount(m.createdAt);

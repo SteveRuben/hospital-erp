@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { createVitalSchema, createAllergieSchema } from '../middleware/validation.js';
+import { createVitalSchema, createAllergieSchema, createFileAttenteSchema } from '../middleware/validation.js';
 import { canTransition, assertTransition, WorkflowError } from '../services/workflow.js';
 
 describe('numeric() — coercition des nombres (createVitalSchema)', () => {
@@ -103,3 +103,23 @@ describe('workflow examen — transitions', () => {
     expect(() => assertTransition('examen', 'analyse', 'resultat')).not.toThrow();
   });
 });
+
+// File d'attente: the reception form (FileAttente.tsx) sends the values the
+// file_attente.priorite column and the Prisma Priorite enum hold. The schema
+// once expected 'normale'|'urgente'|'vitale', so every add from the UI got a 400.
+describe('createFileAttenteSchema priorite', () => {
+  it.each(['normal', 'prioritaire', 'urgent'])('accepts the form value %s', (priorite) => {
+    const r = createFileAttenteSchema.safeParse({ patient_id: '3', service_id: '1', priorite });
+    expect(r.success).toBe(true);
+  });
+
+  it('treats an empty priorite as absent', () => {
+    const r = createFileAttenteSchema.safeParse({ patient_id: 3, priorite: '' });
+    expect(r.success).toBe(true);
+  });
+
+  it('rejects an unknown priorite', () => {
+    expect(createFileAttenteSchema.safeParse({ patient_id: 3, priorite: 'vitale' }).success).toBe(false);
+  });
+});
+
