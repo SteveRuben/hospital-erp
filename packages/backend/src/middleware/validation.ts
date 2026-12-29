@@ -369,7 +369,7 @@ export const createProgrammeSchema = z.object({
 export const createFileAttenteSchema = z.object({
   patient_id: numeric(z.number().int().positive()),
   service_id: numeric(z.number().int().positive().optional().nullable()),
-  priorite: emptyToNull(z.enum(['normale', 'urgente', 'vitale']).optional().nullable()),
+  priorite: emptyToNull(z.enum(['normal', 'prioritaire', 'urgent']).optional().nullable()),
   notes: z.string().max(1000).trim().optional().nullable(),
 });
 
