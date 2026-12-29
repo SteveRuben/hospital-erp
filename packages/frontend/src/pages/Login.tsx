@@ -34,7 +34,7 @@ export default function Login() {
         navigate(redirectPath || '/app');
       }
     } catch (err: unknown) {
-      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Erreur de connexion');
+      setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || t('auth.login_error'));
     } finally {
       setLoading(false);
     }

@@ -4,6 +4,7 @@ import { createPatient, updatePatient, getPatient } from '../services/api';
 import api from '../services/api';
 import { useFormPersist } from '../hooks/useFormPersist';
 import { patientServerToForm } from '../lib/formCoerce';
+import { t } from '../i18n';
 
 const emptyForm = {
   nom: '', prenom: '', deuxieme_prenom: '', sexe: '', date_naissance: '', age_estime: '',
@@ -39,13 +40,14 @@ function Field({ label, required, children }: { label: string; required?: boolea
   );
 }
 
+// labelKey: translation key, resolved at render.
 const RELATION_OPTIONS = [
-  { value: 'conjoint', label: 'Conjoint(e)' },
-  { value: 'parent', label: 'Parent' },
-  { value: 'enfant', label: 'Enfant' },
-  { value: 'frere_soeur', label: 'Frère/Sœur' },
-  { value: 'ami', label: 'Ami(e)' },
-  { value: 'autre', label: 'Autre' },
+  { value: 'conjoint', labelKey: 'relation.conjoint' },
+  { value: 'parent', labelKey: 'relation.parent' },
+  { value: 'enfant', labelKey: 'relation.enfant' },
+  { value: 'frere_soeur', labelKey: 'relation.frere_soeur' },
+  { value: 'ami', labelKey: 'relation.ami' },
+  { value: 'autre', labelKey: 'relation.autre' },
 ];
 
 export default function PatientForm() {
@@ -75,7 +77,7 @@ export default function PatientForm() {
       setPaysList(paysRes.data);
       setVillesList(villesRes.data);
       if (patientRes?.data) setForm(patientServerToForm(patientRes.data));
-    }).catch(() => setError('Erreur de chargement')).finally(() => setLoading(false));
+    }).catch(() => setError(t('common.load_error'))).finally(() => setLoading(false));
   }, [id]);
 
   // In create mode, an abandoned draft in sessionStorage is restored by the
@@ -107,7 +109,7 @@ export default function PatientForm() {
       }
       const details = err.response?.data?.details;
       const detail = Array.isArray(details) && details.length ? ` (${details.join(', ')})` : '';
-      setError((err.response?.data?.error || 'Erreur lors de l\'enregistrement') + detail);
+      setError((err.response?.data?.error || t('common.save_error')) + detail);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSaving(false);
@@ -127,12 +129,12 @@ export default function PatientForm() {
   return (
     <div>
       <nav className="breadcrumb">
-        <a href="/app">Accueil</a><span className="breadcrumb-separator">/</span>
-        <a href="/app/patients">Patients</a><span className="breadcrumb-separator">/</span>
-        <span>{isEdit ? 'Modifier' : 'Nouveau patient'}</span>
+        <a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span>
+        <a href="/app/patients">{t('module.patients')}</a><span className="breadcrumb-separator">/</span>
+        <span>{isEdit ? t('common.edit') : t('patient.new')}</span>
       </nav>
       <div className="page-header">
-        <h1 className="page-title">{isEdit ? 'Modifier le patient' : 'Nouveau patient'}</h1>
+        <h1 className="page-title">{isEdit ? t('patient_form.edit_title') : t('patient.new')}</h1>
       </div>
 
       {error && <div className="notification notification-error mb-2"><i className="bi bi-exclamation-triangle"></i><span>{error}</span></div>}
@@ -140,8 +142,8 @@ export default function PatientForm() {
       {draftRestored && (
         <div className="notification notification-warning mb-2" style={{ alignItems: 'center' }}>
           <i className="bi bi-clock-history"></i>
-          <span>Brouillon restauré automatiquement (session précédente).</span>
-          <button type="button" className="btn-ghost btn-sm ms-auto" onClick={discardDraft}>Repartir de zéro</button>
+          <span>{t('patient_form.draft_restored')}</span>
+          <button type="button" className="btn-ghost btn-sm ms-auto" onClick={discardDraft}>{t('patient_form.start_over')}</button>
         </div>
       )}
 
@@ -150,78 +152,78 @@ export default function PatientForm() {
             visible (the contact d'urgence was buried in step 4 of 4), quick
             jump links + live completion cue. */}
         <div className="form-section-nav mb-2">
-          <button type="button" onClick={() => jumpTo('section-identite')}><i className="bi bi-person-vcard"></i> Identité</button>
-          <button type="button" onClick={() => jumpTo('section-contact')}><i className="bi bi-telephone"></i> Contact</button>
-          <button type="button" onClick={() => jumpTo('section-adresse')}><i className="bi bi-geo-alt"></i> Adresse</button>
-          <button type="button" onClick={() => jumpTo('section-demographie')}><i className="bi bi-people"></i> Démographie</button>
+          <button type="button" onClick={() => jumpTo('section-identite')}><i className="bi bi-person-vcard"></i> {t('patient_form.section.identity')}</button>
+          <button type="button" onClick={() => jumpTo('section-contact')}><i className="bi bi-telephone"></i> {t('patient_form.section.contact')}</button>
+          <button type="button" onClick={() => jumpTo('section-adresse')}><i className="bi bi-geo-alt"></i> {t('patient.address')}</button>
+          <button type="button" onClick={() => jumpTo('section-demographie')}><i className="bi bi-people"></i> {t('patient_form.section.demographics')}</button>
         </div>
 
         {/* ===== Contact FIRST — the reported pain was entering contacts on
              creation: they were the last step of the wizard. ===== */}
         <fieldset id="section-contact" className="tile form-section">
-          <legend><i className="bi bi-telephone"></i> Contact</legend>
+          <legend><i className="bi bi-telephone"></i> {t('patient_form.section.contact')}</legend>
           <div className="grid-2">
-            <Field label="Téléphone">
-              <input type="tel" className="form-input" value={form.telephone} onChange={e => set({ telephone: formatPhone(e.target.value) })} placeholder="+237 6XX XXX XXX" />
+            <Field label={t('patient.phone')}>
+              <input type="tel" className="form-input" value={form.telephone} onChange={e => set({ telephone: formatPhone(e.target.value) })} placeholder={t('patient_form.phone_placeholder')} />
             </Field>
-            <Field label="Email">
-              <input type="email" className="form-input" value={form.email} onChange={e => set({ email: e.target.value })} placeholder="nom@exemple.cm" />
+            <Field label={t('patient.email')}>
+              <input type="email" className="form-input" value={form.email} onChange={e => set({ email: e.target.value })} placeholder={t('patient_form.email_placeholder')} />
             </Field>
           </div>
-          <div className="subsection-label mt-2"><i className="bi bi-person-raised-hand"></i> Contact d'urgence</div>
+          <div className="subsection-label mt-2"><i className="bi bi-person-raised-hand"></i> {t('patient.emergency_contact')}</div>
           <div className="grid-3">
-            <Field label="Nom complet">
-              <input type="text" className="form-input" value={form.contact_urgence_nom} onChange={e => set({ contact_urgence_nom: e.target.value })} placeholder="Ex: Marie Ndongo" />
+            <Field label={t('patient_form.full_name')}>
+              <input type="text" className="form-input" value={form.contact_urgence_nom} onChange={e => set({ contact_urgence_nom: e.target.value })} placeholder={t('patient_form.full_name_placeholder')} />
             </Field>
-            <Field label="Relation">
+            <Field label={t('patient_form.relation')}>
               <select className="form-select" value={form.contact_urgence_relation} onChange={e => set({ contact_urgence_relation: e.target.value })}>
-                <option value="">Sélectionner...</option>
-                {RELATION_OPTIONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                <option value="">{t('common.select')}</option>
+                {RELATION_OPTIONS.map(r => <option key={r.value} value={r.value}>{t(r.labelKey)}</option>)}
               </select>
             </Field>
-            <Field label="Téléphone">
-              <input type="tel" className="form-input" value={form.contact_urgence_telephone} onChange={e => set({ contact_urgence_telephone: formatPhone(e.target.value) })} placeholder="+237 6XX XXX XXX" />
+            <Field label={t('patient.phone')}>
+              <input type="tel" className="form-input" value={form.contact_urgence_telephone} onChange={e => set({ contact_urgence_telephone: formatPhone(e.target.value) })} placeholder={t('patient_form.phone_placeholder')} />
             </Field>
           </div>
         </fieldset>
 
         {/* ===== Identité ===== */}
         <fieldset id="section-identite" className="tile form-section">
-          <legend><i className="bi bi-person-vcard"></i> Identité</legend>
+          <legend><i className="bi bi-person-vcard"></i> {t('patient_form.section.identity')}</legend>
           <div className="grid-3">
-            <Field label="Nom" required>
+            <Field label={t('patient.last_name')} required>
               <input type="text" className="form-input" value={form.nom} onChange={e => set({ nom: e.target.value })} required />
             </Field>
-            <Field label="Prénom" required>
+            <Field label={t('patient.first_name')} required>
               <input type="text" className="form-input" value={form.prenom} onChange={e => set({ prenom: e.target.value })} required />
             </Field>
-            <Field label="Deuxième prénom">
+            <Field label={t('patient_form.middle_name')}>
               <input type="text" className="form-input" value={form.deuxieme_prenom} onChange={e => set({ deuxieme_prenom: e.target.value })} />
             </Field>
           </div>
           <div className="grid-3">
-            <Field label="Sexe" required>
+            <Field label={t('patient.sex')} required>
               <select className="form-select" value={form.sexe} onChange={e => set({ sexe: e.target.value })} required>
-                <option value="">Sélectionner...</option>
-                <option value="M">Masculin</option>
-                <option value="F">Féminin</option>
-                <option value="autre">Autre</option>
+                <option value="">{t('common.select')}</option>
+                <option value="M">{t('patient.sex.male')}</option>
+                <option value="F">{t('patient.sex.female')}</option>
+                <option value="autre">{t('patient.sex.other')}</option>
               </select>
             </Field>
-            <Field label="Date de naissance">
+            <Field label={t('patient.date_birth')}>
               <input type="date" className="form-input" value={form.date_naissance} onChange={e => set({ date_naissance: e.target.value })} />
             </Field>
-            <Field label="Âge estimé">
-              <input type="number" className="form-input" value={form.age_estime} onChange={e => set({ age_estime: e.target.value })} placeholder="ex: 35 — si la date est inconnue" />
+            <Field label={t('patient_form.estimated_age')}>
+              <input type="number" className="form-input" value={form.age_estime} onChange={e => set({ age_estime: e.target.value })} placeholder={t('patient_form.estimated_age_placeholder')} />
             </Field>
           </div>
           <div className="grid-2">
-            <Field label="N° identité nationale">
+            <Field label={t('patient_form.national_id')}>
               <input type="text" className="form-input" value={form.numero_identite} onChange={e => set({ numero_identite: e.target.value })} />
             </Field>
-            <Field label="Groupe sanguin">
+            <Field label={t('patient.blood_group')}>
               <select className="form-select" value={form.groupe_sanguin} onChange={e => set({ groupe_sanguin: e.target.value })}>
-                <option value="">Inconnu</option>
+                <option value="">{t('common.unknown')}</option>
                 <option value="A+">A+</option><option value="A-">A-</option>
                 <option value="B+">B+</option><option value="B-">B-</option>
                 <option value="AB+">AB+</option><option value="AB-">AB-</option>
@@ -233,60 +235,60 @@ export default function PatientForm() {
 
         {/* ===== Adresse ===== */}
         <fieldset id="section-adresse" className="tile form-section">
-          <legend><i className="bi bi-geo-alt"></i> Adresse</legend>
+          <legend><i className="bi bi-geo-alt"></i> {t('patient.address')}</legend>
           <div className="grid-2">
-            <Field label="Pays">
+            <Field label={t('patient_form.country')}>
               <select className="form-select" value={form.pays} onChange={e => set({ pays: e.target.value, ville: '' })}>
-                <option value="">Sélectionner un pays...</option>
+                <option value="">{t('patient_form.select_country')}</option>
                 {paysList.map(p => <option key={p.code} value={p.libelle}>{p.libelle}</option>)}
               </select>
             </Field>
-            <Field label="Province / Région">
+            <Field label={t('patient_form.region')}>
               <input type="text" className="form-input" value={form.province} onChange={e => set({ province: e.target.value })} />
             </Field>
           </div>
           <div className="grid-3">
-            <Field label="Ville">
+            <Field label={t('patient.city')}>
               <select className="form-select" value={form.ville} onChange={e => set({ ville: e.target.value })}>
-                <option value="">Sélectionner une ville...</option>
+                <option value="">{t('patient_form.select_city')}</option>
                 {villesList
                   .filter(v => !form.pays || !v.parent_code || paysList.find(p => p.libelle === form.pays)?.code === v.parent_code)
                   .map(v => <option key={v.code} value={v.libelle}>{v.libelle}</option>)}
               </select>
             </Field>
-            <Field label="Commune">
+            <Field label={t('patient_form.commune')}>
               <input type="text" className="form-input" value={form.commune} onChange={e => set({ commune: e.target.value })} />
             </Field>
-            <Field label="Quartier">
+            <Field label={t('patient_form.district')}>
               <input type="text" className="form-input" value={form.quartier} onChange={e => set({ quartier: e.target.value })} />
             </Field>
           </div>
-          <Field label="Adresse complète">
-            <input type="text" className="form-input" value={form.adresse} onChange={e => set({ adresse: e.target.value })} placeholder="Rue, porte, repère…" />
+          <Field label={t('patient_form.full_address')}>
+            <input type="text" className="form-input" value={form.adresse} onChange={e => set({ adresse: e.target.value })} placeholder={t('patient_form.full_address_placeholder')} />
           </Field>
         </fieldset>
 
         {/* ===== Démographie ===== */}
         <fieldset id="section-demographie" className="tile form-section">
-          <legend><i className="bi bi-people"></i> Démographie</legend>
+          <legend><i className="bi bi-people"></i> {t('patient_form.section.demographics')}</legend>
           <div className="grid-3">
-            <Field label="Lieu de naissance">
+            <Field label={t('patient_form.birthplace')}>
               <input type="text" className="form-input" value={form.lieu_naissance} onChange={e => set({ lieu_naissance: e.target.value })} />
             </Field>
-            <Field label="Nationalité">
+            <Field label={t('patient_form.nationality')}>
               <input type="text" className="form-input" value={form.nationalite} onChange={e => set({ nationalite: e.target.value })} />
             </Field>
-            <Field label="Profession">
+            <Field label={t('patient_form.occupation')}>
               <input type="text" className="form-input" value={form.profession} onChange={e => set({ profession: e.target.value })} />
             </Field>
           </div>
-          <Field label="Statut matrimonial">
+          <Field label={t('patient_form.marital_status')}>
             <select className="form-select" value={form.statut_matrimonial} onChange={e => set({ statut_matrimonial: e.target.value })}>
-              <option value="">Non renseigné</option>
-              <option value="celibataire">Célibataire</option>
-              <option value="marie">Marié(e)</option>
-              <option value="divorce">Divorcé(e)</option>
-              <option value="veuf">Veuf/Veuve</option>
+              <option value="">{t('common.not_specified')}</option>
+              <option value="celibataire">{t('marital.celibataire')}</option>
+              <option value="marie">{t('marital.marie')}</option>
+              <option value="divorce">{t('marital.divorce')}</option>
+              <option value="veuf">{t('marital.veuf')}</option>
             </select>
           </Field>
         </fieldset>
@@ -295,11 +297,11 @@ export default function PatientForm() {
             the user their keystrokes survive a session timeout — the old form
             never showed this, which is why drafts "were lost". */}
         <div className="form-action-bar">
-          <span className="autosave-cue"><i className="bi bi-cloud-check"></i> Brouillon enregistré automatiquement</span>
+          <span className="autosave-cue"><i className="bi bi-cloud-check"></i> {t('patient_form.draft_saved')}</span>
           <div className="d-flex gap-1">
-            <button type="button" className="btn-secondary" onClick={() => navigate('/app/patients')}>Annuler</button>
+            <button type="button" className="btn-secondary" onClick={() => navigate('/app/patients')}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary" disabled={saving}>
-              {saving ? <><i className="bi bi-arrow-repeat spin"></i> Enregistrement…</> : <><i className="bi bi-check-lg"></i> {isEdit ? 'Enregistrer' : 'Créer le patient'}</>}
+              {saving ? <><i className="bi bi-arrow-repeat spin"></i> {t('common.saving')}</> : <><i className="bi bi-check-lg"></i> {isEdit ? t('common.save') : t('patient_form.create')}</>}
             </button>
           </div>
         </div>

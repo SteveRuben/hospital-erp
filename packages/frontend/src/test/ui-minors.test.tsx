@@ -27,7 +27,7 @@ describe('ui minors', () => {
   });
 
   it('queue "Normal" priority gets its own neutral tone, not the cancelled grey', () => {
-    expect(src('pages/FileAttente.tsx')).toMatch(/normal:\s*\{\s*label:\s*'Normal',\s*tone:\s*'neutral'\s*\}/);
+    expect(src('pages/FileAttente.tsx')).toMatch(/normal:\s*\{\s*labelKey:\s*'priority.normal',\s*tone:\s*'neutral'\s*\}/);
   });
 
   it('impersonation banner text sits in an ellipsis span', () => {

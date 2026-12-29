@@ -79,7 +79,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
     try {
       const { data } = await getStockAlerts();
       if (Array.isArray(data) && data.length > 0) {
-        showSnackbar(`⚠️ ${data.length} médicament${data.length > 1 ? 's' : ''} en stock bas`, 'warning', 8000);
+        showSnackbar(`⚠️ ${t(data.length > 1 ? 'shell.low_stock.other' : 'shell.low_stock.one', { n: data.length })}`, 'warning', 8000);
       }
     } catch { /* ignore if endpoint not available */ }
   };
@@ -130,13 +130,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {impersonating && (
         <div className="impersonate-banner">
           <i className="bi bi-eye"></i>
-          <span className="impersonate-banner-text">Vous visualisez en tant que <strong>{user?.prenom} {user?.nom}</strong> ({user?.role})</span>
-          <button onClick={stopImpersonate} className="banner-action">← Revenir admin</button>
+          <span className="impersonate-banner-text">{t('shell.viewing_as')} <strong>{user?.prenom} {user?.nom}</strong> ({user?.role})</span>
+          <button onClick={stopImpersonate} className="banner-action">← {t('shell.back_to_admin')}</button>
         </div>
       )}
 
       <header className="header" style={impersonating ? { top: '36px' } : {}}>
-        <button className="menu-toggle" onClick={() => setSidebarOpen(o => !o)} aria-label="Menu" title="Menu">
+        <button className="menu-toggle" onClick={() => setSidebarOpen(o => !o)} aria-label={t('shell.menu')} title={t('shell.menu')}>
           <i className="bi bi-list"></i>
         </button>
         <div className="header-logo">
@@ -242,8 +242,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <main className="main-content" style={impersonating ? { marginTop: `calc(var(--cds-header-height) + 36px)` } : {}}>
         {onboardingPending && (
           <div className="notification notification-info setup-banner">
-            <span><i className="bi bi-info-circle me-2"></i>Votre établissement n'est pas encore configuré.</span>
-            <button onClick={() => setShowOnboarding(true)} className="btn-primary btn-sm">Configurer maintenant</button>
+            <span><i className="bi bi-info-circle me-2"></i>{t('shell.setup_pending')}</span>
+            <button onClick={() => setShowOnboarding(true)} className="btn-primary btn-sm">{t('shell.setup_now')}</button>
           </div>
         )}
         {/* Keyed by language: the page remounts on a switch, so dates and
