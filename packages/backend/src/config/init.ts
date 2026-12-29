@@ -81,7 +81,7 @@ export const initDB = async (): Promise<void> => {
       ['Clinique', 1, 'medecins', 'Médecins', 'bi-person-badge', '/app/medecins', 1],
       ['Clinique', 1, 'consultations', 'Consultations', 'bi-clipboard-pulse', '/app/consultations', 2],
       ['Clinique', 1, 'rendezvous', 'Rendez-vous', 'bi-calendar-event', '/app/rendezvous', 3],
-      ['Clinique', 1, 'laboratoire', 'Laboratoire', 'bi-flask', '/app/laboratoire', 4],
+      ['Clinique', 1, 'laboratoire', 'Laboratoire', 'bi-eyedropper', '/app/laboratoire', 4],
       ['Clinique', 1, 'visites', 'Visites actives', 'bi-door-open', '/app/visites', 5],
       ['Clinique', 1, 'file-attente', "File d'attente", 'bi-hourglass-split', '/app/file-attente', 6],
       ['Administration', 2, 'finances', 'Finances', 'bi-cash-coin', '/app/finances', 0],
@@ -128,6 +128,10 @@ export const initDB = async (): Promise<void> => {
         );
       }
     }
+
+    // bi-flask is not in Bootstrap Icons 1.11.2 (blank menu icon): menus
+    // seeded before 2026-12-29 still carry it.
+    await client.query("UPDATE menu_config SET icon = 'bi-eyedropper' WHERE icon = 'bi-flask'");
 
     // Seed default encounter types
     const encounterTypes = ['Triage', 'Consultation', 'Laboratoire', 'Pharmacie', 'Imagerie', 'Hospitalisation', 'Urgence', 'Suivi'];

@@ -266,7 +266,7 @@ export default function Rapports() {
           <div className="tile" style={{ padding: '1rem', overflowX: 'auto' }}>
             {laboPivot.periods.length === 0 ? (
               <div className="table-empty" style={{ padding: '2rem', textAlign: 'center' }}>
-                <i className="bi bi-flask" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}></i>
+                <i className="bi bi-eyedropper" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}></i>
                 Aucun examen sur la période
               </div>
             ) : (

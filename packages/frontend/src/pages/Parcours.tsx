@@ -17,7 +17,7 @@ type Statut = typeof STATUTS[number];
 const statutLabels: Record<Statut, { label: string; tag: string; icon: string }> = {
   triage:       { label: 'Triage',       tag: 'tag-orange', icon: 'bi-clipboard-pulse' },
   consultation: { label: 'Consultation', tag: 'tag-blue',   icon: 'bi-person-vcard' },
-  examens:      { label: 'Examens',      tag: 'tag-purple', icon: 'bi-flask' },
+  examens:      { label: 'Examens',      tag: 'tag-purple', icon: 'bi-eyedropper' },
   traitement:   { label: 'Traitement',   tag: 'tag-yellow', icon: 'bi-capsule' },
   sortie:       { label: 'Sortie',       tag: 'tag-green',  icon: 'bi-box-arrow-right' },
 };

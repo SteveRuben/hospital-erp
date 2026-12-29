@@ -28,7 +28,7 @@ export const menuConfig: MenuGroup[] = [
       { path: '/app/medecins', icon: 'bi-person-badge', label: 'Médecins', roles: ['admin', 'medecin', 'super_admin', 'chef_pole'] },
       { path: '/app/consultations', icon: 'bi-clipboard-pulse', label: 'Consultations', roles: ['admin', 'medecin', 'super_admin', 'chef_pole'] },
       { path: '/app/rendezvous', icon: 'bi-calendar-event', label: 'Rendez-vous', roles: ['admin', 'medecin', 'reception', 'super_admin', 'chef_pole'] },
-      { path: '/app/laboratoire', icon: 'bi-flask', label: 'Laboratoire', roles: ['admin', 'laborantin', 'super_admin', 'chef_pole'] },
+      { path: '/app/laboratoire', icon: 'bi-eyedropper', label: 'Laboratoire', roles: ['admin', 'laborantin', 'super_admin', 'chef_pole'] },
       { path: '/app/visites', icon: 'bi-door-open', label: 'Visites actives', roles: ['admin', 'medecin', 'reception', 'super_admin', 'chef_pole'] },
       { path: '/app/file-attente', icon: 'bi-hourglass-split', label: "File d'attente", roles: ['admin', 'medecin', 'reception', 'super_admin', 'chef_pole'] },
       { path: '/app/pharmacie', icon: 'bi-capsule', label: 'Pharmacie', roles: ['admin', 'medecin', 'pharmacien', 'super_admin', 'chef_pole'] },

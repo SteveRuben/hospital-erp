@@ -106,7 +106,7 @@ export default function PatientDetail() {
             <button className="btn-primary btn-sm" onClick={() => navigate(`/app/consultations/nouvelle?patient_id=${patient.id}`)}><i className="bi bi-clipboard-plus"></i> Consultation</button>
           )}
           {(user?.role === 'admin' || user?.role === 'laborantin' || user?.role === 'medecin') && (
-            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${patient.id}`)}><i className="bi bi-flask"></i> Examen</button>
+            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${patient.id}`)}><i className="bi bi-eyedropper"></i> Examen</button>
           )}
           <button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-bell-fill"></i> Alerte</button>
           <button className="btn-ghost btn-sm" onClick={() => printFicheTransmission(patient.id)} title="Fiche de transmission inter-équipes"><i className="bi bi-printer"></i> Transmission</button>
@@ -620,7 +620,7 @@ function TimelineTab({ hist, fmt }: any) {
 
   const timeline: Array<{ date: string; title: string; detail: string; icon: string; color: string }> = [
     ...(hist?.consultations?.map((c: any) => ({ date: c.date_consultation, title: `Consultation${c.service_nom ? ' — ' + c.service_nom : ''}${medecinLabel(c.medecin_prenom, c.medecin_nom)}`, detail: c.diagnostic || c.motif || '', icon: 'bi-clipboard-pulse', color: '#0f62fe' })) || []),
-    ...(hist?.examens?.map((e: any) => ({ date: e.date_examen, title: `Examen — ${e.type_examen}`, detail: e.resultat || 'En attente', icon: 'bi-flask', color: '#8a3ffc' })) || []),
+    ...(hist?.examens?.map((e: any) => ({ date: e.date_examen, title: `Examen — ${e.type_examen}`, detail: e.resultat || 'En attente', icon: 'bi-eyedropper', color: '#8a3ffc' })) || []),
     ...(hist?.recettes?.map((r: any) => ({ date: r.date_recette, title: `Paiement — ${r.type_acte}`, detail: `${fmt(r.montant)}${r.mode_paiement ? ' • ' + r.mode_paiement : ''}`, icon: 'bi-cash', color: '#198038' })) || []),
     ...(hist?.notes?.map((n: any) => ({ date: n.created_at, title: `Note ${n.type_note}${n.titre ? ' — ' + n.titre : ''}${auteurLabel(n.auteur_prenom, n.auteur_nom)}`, detail: n.contenu, icon: 'bi-journal-text', color: '#525252' })) || []),
     ...(hist?.allergies?.map((a: any) => ({ date: a.created_at, title: `Allergie — ${a.allergene}`, detail: `${a.severite || 'non spécifié'}${a.reaction ? ' • ' + a.reaction : ''}`, icon: 'bi-exclamation-triangle', color: '#f1c21b' })) || []),

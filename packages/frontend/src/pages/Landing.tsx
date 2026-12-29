@@ -41,7 +41,7 @@ export default function Landing() {
           {[
             { icon: 'bi-people', title: 'Gestion des patients', desc: 'Dossiers complets, historique médical, recherche multicritère' },
             { icon: 'bi-clipboard-pulse', title: 'Consultations', desc: 'Workflow complet du diagnostic au traitement' },
-            { icon: 'bi-flask', title: 'Laboratoire', desc: 'Suivi des examens avec vue Kanban par statut' },
+            { icon: 'bi-eyedropper', title: 'Laboratoire', desc: 'Suivi des examens avec vue Kanban par statut' },
             { icon: 'bi-cash-coin', title: 'Finances', desc: 'Recettes, dépenses, caisse et bilan mensuel' },
             { icon: 'bi-calendar-event', title: 'Rendez-vous', desc: 'Planification, confirmation et suivi des RDV' },
             { icon: 'bi-heart-pulse', title: 'Signes vitaux', desc: 'Température, tension, pouls, SpO2, poids' },

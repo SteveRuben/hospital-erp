@@ -248,7 +248,7 @@ export default function Laboratoire() {
                 </tr>
               );
             })}
-            {examens.length === 0 && <tr><td colSpan={8} className="table-empty"><i className="bi bi-flask"></i>Aucun examen</td></tr>}
+            {examens.length === 0 && <tr><td colSpan={8} className="table-empty"><i className="bi bi-eyedropper"></i>Aucun examen</td></tr>}
           </tbody>
         </table>
       )}
