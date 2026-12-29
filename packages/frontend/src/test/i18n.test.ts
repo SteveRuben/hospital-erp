@@ -22,6 +22,7 @@ export const TRANSLATED_FILES = [
   'pages/Dashboard.tsx',
   'pages/Patients.tsx',
   'pages/PatientForm.tsx',
+  'pages/PatientDetail.tsx',
   'pages/FileAttente.tsx',
   'pages/Parcours.tsx',
   'components/Layout.tsx',

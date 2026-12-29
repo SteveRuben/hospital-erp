@@ -1,6 +1,6 @@
 /** Detector for hard-coded visible strings in TSX (used by i18n.test.ts). */
 // Units and symbols that read the same in every language.
-const UNIVERSAL = new Set(['kg', 'cm', 'mmHg', 'bpm', '°C', '%', 'SpO2', 'IMC', 'BMI', 'OK', 'ID', 'F CFA', 'Hospital ERP', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+const UNIVERSAL = new Set(['kg', 'cm', 'mmHg', 'bpm', '°C', '%', 'SpO2', 'SpO2 (%)', 'IMC', 'BMI', 'OK', 'ID', 'F CFA', 'Hospital ERP', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
 
 /** Hard-coded visible strings in a TSX source, as `line: text`. */
 export function hardCoded(source: string): string[] {
@@ -22,7 +22,7 @@ export function hardCoded(source: string): string[] {
   // JSX text after an expression, e.g. "{n} patients<" / "} jours".
   for (const m of code.matchAll(/\}([^<>{}\n`;()=&|?:,'"]*[A-Za-zÀ-ÿ]{2,}[^<>{}\n`;()=&|?:,'"]*)</g)) push(m.index!, m[1]);
   for (const m of code.matchAll(/\b(?:title|placeholder|aria-label|alt|label)="([^"]+)"/g)) push(m.index!, m[1]);
-  for (const m of code.matchAll(/\b(?:showSnackbar|confirm|alert|setError)\(\s*(['"`])((?:(?!\1).)+)\1/g)) push(m.index!, m[2]);
+  for (const m of code.matchAll(/\b(?:showSnackbar|confirm|alert|prompt|setError)\(\s*(['"`])((?:(?!\1).)+)\1/g)) push(m.index!, m[2]);
   for (const m of code.matchAll(/\b(?:label|title|placeholder|message|desc|confirmLabel|emptyText):\s*(['"`])((?:(?!\1).)+)\1/g)) push(m.index!, m[2]);
   // Fallback values; lowercase identifiers ('normal', 'cds-blue') are data, not copy.
   for (const m of code.matchAll(/(?:\|\||\?\?)\s*(['"`])((?:(?!\1)[^/])+)\1/g)) if (!/^[a-z0-9_.-]+$/.test(m[2])) push(m.index!, m[2]);

@@ -11,6 +11,7 @@ import OnboardingWizard from './OnboardingWizard';
 import NotificationsBell from './NotificationsBell';
 import MentionHandleDialog from './MentionHandleDialog';
 import { useTranslation } from '../i18n';
+import { menuLabel } from './menuLabel';
 
 // Server-seeded menu groups arrive in French (the seed language). We map them
 // to translation keys here so the sidebar still localises even though the
@@ -213,7 +214,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                   return (
                     <div key={item.path}>
                       <NavLink to={item.path} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`} end={item.path === '/app'}>
-                        <i className={`bi ${item.icon}`}></i>{item.label}
+                        <i className={`bi ${item.icon}`}></i>{menuLabel(item.module, item.label)}
                       </NavLink>
                       {children.map(child => (
                         <NavLink
@@ -221,7 +222,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
                           to={child.path}
                           className={({ isActive }) => `nav-link nav-link-nested ${isActive ? 'active' : ''}`}
                         >
-                          <i className={`bi ${child.icon}`}></i>{child.label}
+                          <i className={`bi ${child.icon}`}></i>{menuLabel(child.module, child.label)}
                         </NavLink>
                       ))}
                     </div>

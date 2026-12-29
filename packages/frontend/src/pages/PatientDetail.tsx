@@ -11,10 +11,18 @@ import { useBranding } from '../components/BrandingProvider';
 import { useSnackbar } from '../components/Snackbar';
 import { formatPhone, useMoney } from '../components/format';
 import { listFormulaires, getFormulaireReponsesPatient, postFormulaireReponse, type Formulaire as FormulaireDef, type FormulaireReponse } from '../services/api';
-import { intlLocale } from '../i18n';
+import { intlLocale, t } from '../i18n';
 
 const tabs = ['resume','vitaux','allergies','pathologies','prescriptions','vaccinations','notes','alertes','consultations','examens','finances','rendezvous','formulaires','timeline'];
-const tabLabels: Record<string,string> = { resume:'Résumé', vitaux:'Signes vitaux', allergies:'Allergies', pathologies:'Pathologies', prescriptions:'Prescriptions', vaccinations:'Vaccinations', notes:'Notes', alertes:'Alertes', consultations:'Consultations', examens:'Examens', finances:'Finances', rendezvous:'RDV', formulaires:'Formulaires', timeline:'Timeline' };
+// Tab labels: pd.tab.<key> in the i18n dictionaries.
+
+/** Translated label for a stored enum value (ns.value), or the raw value. */
+const tv = (ns: string, v?: string | null): string => {
+  if (!v) return '-';
+  const k = `${ns}.${v}`;
+  const r = t(k);
+  return r === k ? v : r;
+};
 
 export default function PatientDetail() {
   const fmt = useMoney();
@@ -69,7 +77,7 @@ export default function PatientDetail() {
 
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
-  if (!patient) return <div className="table-empty">Patient non trouvé</div>;
+  if (!patient) return <div className="table-empty">{t('pd.not_found')}</div>;
 
   // API returns Prisma camelCase (dateNaissance); tolerate both shapes.
   const dob = patient.date_naissance ?? patient.dateNaissance;
@@ -78,12 +86,12 @@ export default function PatientDetail() {
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><a href="/app/patients">Patients</a><span className="breadcrumb-separator">/</span><span>{patient.prenom} {patient.nom}</span></nav>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><a href="/app/patients">{t('module.patients')}</a><span className="breadcrumb-separator">/</span><span>{patient.prenom} {patient.nom}</span></nav>
 
       {activeAlertes.length > 0 && activeAlertes.map((a: any) => (
         <div key={a.id} className={`notification notification-${a.severite === 'critical' ? 'error' : a.severite === 'danger' ? 'error' : a.severite} mb-1`}>
           <i className="bi bi-exclamation-triangle"></i><span>{a.message}</span>
-          <button className="btn-ghost btn-sm ms-auto" onClick={async () => { await toggleAlerte(a.id); loadAll(); }}>Masquer</button>
+          <button className="btn-ghost btn-sm ms-auto" onClick={async () => { await toggleAlerte(a.id); loadAll(); }}>{t('pd.hide')}</button>
         </div>
       ))}
 
@@ -92,8 +100,8 @@ export default function PatientDetail() {
         <div className="patient-info">
           <h2>{patient.prenom} {patient.nom}</h2>
           <div className="patient-meta">
-            <span>ID: #{patient.id}</span>
-            {age !== null && <span>{age} ans</span>}
+            <span>{t('patient.id')} : #{patient.id}</span>
+            {age !== null && <span>{t('patient.years_old', { age })}</span>}
             {patient.telephone && <span>{formatPhone(patient.telephone, branding.code_pays)}</span>}
           </div>
         </div>
@@ -101,16 +109,16 @@ export default function PatientDetail() {
           {/* Gating by role mirrors the route RoleGuards so a user
               never lands on a 403 page. */}
           {(user?.role === 'admin' || user?.role === 'medecin' || user?.role === 'reception') && (
-            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/rendezvous?new=1&patient_id=${patient.id}`)}><i className="bi bi-calendar-plus"></i> RDV</button>
+            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/rendezvous?new=1&patient_id=${patient.id}`)}><i className="bi bi-calendar-plus"></i> {t('pd.tab.rendezvous')}</button>
           )}
           {(user?.role === 'admin' || user?.role === 'medecin') && (
-            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/consultations/nouvelle?patient_id=${patient.id}`)}><i className="bi bi-clipboard-plus"></i> Consultation</button>
+            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/consultations/nouvelle?patient_id=${patient.id}`)}><i className="bi bi-clipboard-plus"></i> {t('parcours.step.consultation')}</button>
           )}
           {(user?.role === 'admin' || user?.role === 'laborantin' || user?.role === 'medecin') && (
-            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${patient.id}`)}><i className="bi bi-eyedropper"></i> Examen</button>
+            <button className="btn-primary btn-sm" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${patient.id}`)}><i className="bi bi-eyedropper"></i> {t('pd.test')}</button>
           )}
-          <button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-bell-fill"></i> Alerte</button>
-          <button className="btn-ghost btn-sm" onClick={() => printFicheTransmission(patient.id)} title="Fiche de transmission inter-équipes"><i className="bi bi-printer"></i> Transmission</button>
+          <button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-bell-fill"></i> {t('pd.alert')}</button>
+          <button className="btn-ghost btn-sm" onClick={() => printFicheTransmission(patient.id)} title={t('pd.handover_title')}><i className="bi bi-printer"></i> {t('pd.handover')}</button>
         </div>
       </div>
 
@@ -121,15 +129,15 @@ export default function PatientDetail() {
           <div className="notification notification-warning mb-2" role="status" style={{ alignItems: 'center' }}>
             <i className="bi bi-hourglass-split"></i>
             <span>
-              Ce patient a <strong>{pending.length}</strong> examen{pending.length > 1 ? 's' : ''} en attente de résultat.{' '}
-              <a style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setTab('examens')}>Voir les examens</a>
+              {t(pending.length > 1 ? 'pd.pending_tests.other' : 'pd.pending_tests.one', { n: pending.length })}{' '}
+              <a style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setTab('examens')}>{t('pd.see_tests')}</a>
             </span>
           </div>
         ) : null;
       })()}
 
       <div className="tabs" style={{overflowX:'auto',flexWrap:'nowrap'}}>
-        {tabs.map(t => <button key={t} className={`tab-item ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>{tabLabels[t]}</button>)}
+        {tabs.map(k => <button key={k} className={`tab-item ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{t(`pd.tab.${k}`)}</button>)}
       </div>
 
       <div className="mt-2">
@@ -141,10 +149,10 @@ export default function PatientDetail() {
         {tab === 'vaccinations' && <VaccinationsTab data={vaccinations} patientId={patient.id} medecins={medecins} onRefresh={loadAll} showModal={showModal} setShowModal={setShowModal} />}
         {tab === 'notes' && <NotesTab data={notesData} patientId={patient.id} onRefresh={loadAll} showModal={showModal} setShowModal={setShowModal} />}
         {tab === 'alertes' && <AlertesTab data={alertes} patientId={patient.id} onRefresh={loadAll} showModal={showModal} setShowModal={setShowModal} />}
-        {tab === 'consultations' && <table className="data-table"><thead><tr><th>Date</th><th>Médecin</th><th>Service</th><th>Diagnostic</th></tr></thead><tbody>{hist?.consultations?.map((c:any) => <tr key={c.id}><td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td><td>Dr. {c.medecin_prenom} {c.medecin_nom}</td><td>{c.service_nom}</td><td>{c.diagnostic||'-'}</td></tr>)}{!hist?.consultations?.length && <tr><td colSpan={4} className="table-empty">Aucune</td></tr>}</tbody></table>}
-        {tab === 'examens' && <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Résultat</th><th>Prescrit par</th></tr></thead><tbody>{hist?.examens?.map((e:any) => <tr key={e.id}><td>{new Date(e.date_examen).toLocaleDateString(intlLocale())}</td><td>{e.type_examen}</td><td>{e.resultat||'-'}</td><td>{`${e.medecin_prenom ?? ''} ${e.medecin_nom ?? ''}`.trim() || '-'}</td></tr>)}{!hist?.examens?.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
-        {tab === 'finances' && <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Montant</th><th>Paiement</th></tr></thead><tbody>{hist?.recettes?.map((r:any) => <tr key={r.id}><td>{new Date(r.date_recette).toLocaleDateString(intlLocale())}</td><td>{r.type_acte}</td><td className="text-success fw-600">{fmt(r.montant)}</td><td><span className="tag tag-gray">{r.mode_paiement}</span></td></tr>)}{!hist?.recettes?.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
-        {tab === 'rendezvous' && <table className="data-table"><thead><tr><th>Date</th><th>Médecin</th><th>Motif</th><th>Statut</th></tr></thead><tbody>{rdvs.map(r => <tr key={r.id}><td>{new Date(r.date_rdv).toLocaleString(intlLocale())}</td><td>Dr. {r.medecin_prenom} {r.medecin_nom}</td><td>{r.motif||'-'}</td><td><span className={`tag ${r.statut==='termine'?'tag-green':r.statut==='annule'?'tag-red':'tag-blue'}`}>{r.statut}</span></td></tr>)}{!rdvs.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
+        {tab === 'consultations' && <table className="data-table"><thead><tr><th>{t('common.date')}</th><th>{t('common.doctor')}</th><th>{t('common.service')}</th><th>{t('pd.diagnosis')}</th></tr></thead><tbody>{hist?.consultations?.map((c:any) => <tr key={c.id}><td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td><td>{t('common.dr_name', { name: `${c.medecin_prenom} ${c.medecin_nom}` })}</td><td>{c.service_nom}</td><td>{c.diagnostic||'-'}</td></tr>)}{!hist?.consultations?.length && <tr><td colSpan={4} className="table-empty">{t('common.none_f')}</td></tr>}</tbody></table>}
+        {tab === 'examens' && <table className="data-table"><thead><tr><th>{t('common.date')}</th><th>{t('common.type')}</th><th>{t('pd.result')}</th><th>{t('pd.prescribed_by')}</th></tr></thead><tbody>{hist?.examens?.map((e:any) => <tr key={e.id}><td>{new Date(e.date_examen).toLocaleDateString(intlLocale())}</td><td>{e.type_examen}</td><td>{e.resultat||'-'}</td><td>{`${e.medecin_prenom ?? ''} ${e.medecin_nom ?? ''}`.trim() || '-'}</td></tr>)}{!hist?.examens?.length && <tr><td colSpan={4} className="table-empty">{t('common.none_m')}</td></tr>}</tbody></table>}
+        {tab === 'finances' && <table className="data-table"><thead><tr><th>{t('common.date')}</th><th>{t('common.type')}</th><th>{t('common.amount')}</th><th>{t('pd.payment')}</th></tr></thead><tbody>{hist?.recettes?.map((r:any) => <tr key={r.id}><td>{new Date(r.date_recette).toLocaleDateString(intlLocale())}</td><td>{r.type_acte}</td><td className="text-success fw-600">{fmt(r.montant)}</td><td><span className="tag tag-gray">{r.mode_paiement}</span></td></tr>)}{!hist?.recettes?.length && <tr><td colSpan={4} className="table-empty">{t('common.none_m')}</td></tr>}</tbody></table>}
+        {tab === 'rendezvous' && <table className="data-table"><thead><tr><th>{t('common.date')}</th><th>{t('common.doctor')}</th><th>{t('appointment.motif')}</th><th>{t('common.status')}</th></tr></thead><tbody>{rdvs.map(r => <tr key={r.id}><td>{new Date(r.date_rdv).toLocaleString(intlLocale())}</td><td>{t('common.dr_name', { name: `${r.medecin_prenom} ${r.medecin_nom}` })}</td><td>{r.motif||'-'}</td><td><span className={`tag ${r.statut==='termine'?'tag-green':r.statut==='annule'?'tag-red':'tag-blue'}`}>{tv('appointment.status', r.statut)}</span></td></tr>)}{!rdvs.length && <tr><td colSpan={4} className="table-empty">{t('common.none_m')}</td></tr>}</tbody></table>}
         {tab === 'formulaires' && <FormulairesTab patientId={patient.id} />}
         {tab === 'timeline' && <TimelineTab hist={hist} fmt={fmt} />}
       </div>
@@ -162,12 +170,12 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
   return (
     <div className="grid-2">
       <div className="tile">
-        <h4 className="pd-section-title mb-3">Informations</h4>
+        <h4 className="pd-section-title mb-3">{t('pd.information')}</h4>
         <div className="grid-2">
-          <div><span className="form-label">Date naissance</span><p>{dob ? new Date(dob).toLocaleDateString(intlLocale()) : '-'}</p></div>
-          <div><span className="form-label">Adresse</span><p>{patient.adresse || '-'}</p></div>
-          <div><span className="form-label">Profession</span><p>{patient.profession || '-'}</p></div>
-          <div><span className="form-label">Contact urgence</span><p>{(() => {
+          <div><span className="form-label">{t('patient.date_birth')}</span><p>{dob ? new Date(dob).toLocaleDateString(intlLocale()) : '-'}</p></div>
+          <div><span className="form-label">{t('patient.address')}</span><p>{patient.adresse || '-'}</p></div>
+          <div><span className="form-label">{t('patient_form.occupation')}</span><p>{patient.profession || '-'}</p></div>
+          <div><span className="form-label">{t('patient.emergency_contact')}</span><p>{(() => {
             // The API returns camelCase fields (contactUrgenceNom etc.);
             // reading a non-existent patient.contact_urgence always showed
             // "-" even when the contact was correctly saved.
@@ -175,8 +183,8 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
             const cuTel = patient.contactUrgenceTelephone ?? patient.contact_urgence_telephone;
             const cuRel = patient.contactUrgenceRelation ?? patient.contact_urgence_relation;
             if (!cuNom && !cuTel) return '-';
-            const relLabels: Record<string,string> = { conjoint: 'Conjoint(e)', parent: 'Parent', enfant: 'Enfant', frere_soeur: 'Frère/Sœur', ami: 'Ami(e)', autre: 'Autre' };
-            const rel = cuRel ? ` (${relLabels[cuRel] ?? cuRel})` : '';
+            const relKey = `relation.${cuRel}`;
+            const rel = cuRel ? ` (${t(relKey) === relKey ? cuRel : t(relKey)})` : '';
             const tel = cuTel ? formatPhone(cuTel, branding.code_pays) : '';
             return [cuNom + rel, tel].filter(Boolean).join(' — ');
           })()}</p></div>
@@ -184,27 +192,27 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
       </div>
       <AttributionTile patientId={patient.id} attributions={attributions} medecins={medecins} user={user} onRefresh={onRefresh} />
       <div className="tile">
-        <h4 className="pd-section-title mb-3">Derniers signes vitaux</h4>
+        <h4 className="pd-section-title mb-3">{t('pd.last_vitals')}</h4>
         {lastVitaux ? (
           <div className="grid-3">
-            {lastVitaux.temperature && <div><span className="form-label">Température</span><p>{lastVitaux.temperature}°C</p></div>}
-            {lastVitaux.tension_systolique && <div><span className="form-label">Tension</span><p>{lastVitaux.tension_systolique}/{lastVitaux.tension_diastolique} mmHg</p></div>}
-            {lastVitaux.pouls && <div><span className="form-label">Pouls</span><p>{lastVitaux.pouls} bpm</p></div>}
-            {lastVitaux.poids && <div><span className="form-label">Poids</span><p>{lastVitaux.poids} kg</p></div>}
-            {lastVitaux.taille && <div><span className="form-label">Taille</span><p>{lastVitaux.taille} cm</p></div>}
+            {lastVitaux.temperature && <div><span className="form-label">{t('vitals.temperature')}</span><p>{lastVitaux.temperature}°C</p></div>}
+            {lastVitaux.tension_systolique && <div><span className="form-label">{t('vitals.blood_pressure')}</span><p>{lastVitaux.tension_systolique}/{lastVitaux.tension_diastolique} mmHg</p></div>}
+            {lastVitaux.pouls && <div><span className="form-label">{t('vitals.pulse')}</span><p>{lastVitaux.pouls} bpm</p></div>}
+            {lastVitaux.poids && <div><span className="form-label">{t('vitals.weight')}</span><p>{lastVitaux.poids} kg</p></div>}
+            {lastVitaux.taille && <div><span className="form-label">{t('vitals.height')}</span><p>{lastVitaux.taille} cm</p></div>}
             {lastVitaux.saturation_o2 && <div><span className="form-label">SpO2</span><p>{lastVitaux.saturation_o2}%</p></div>}
           </div>
-        ) : <p className="text-muted">Aucune mesure</p>}
+        ) : <p className="text-muted">{t('pd.no_measurement')}</p>}
       </div>
       <div className="tile">
-        <h4 className="pd-section-title mb-2">Allergies actives</h4>
+        <h4 className="pd-section-title mb-2">{t('pd.active_allergies')}</h4>
         {allergies.filter((a:any)=>a.active).map((a:any) => <span key={a.id} className={`tag ${a.severite==='severe'||a.severite==='fatale'?'tag-red':'tag-orange'} me-1`}>{a.allergene}</span>)}
-        {!allergies.filter((a:any)=>a.active).length && <p className="text-muted">Aucune</p>}
+        {!allergies.filter((a:any)=>a.active).length && <p className="text-muted">{t('common.none_f')}</p>}
       </div>
       <div className="tile">
-        <h4 className="pd-section-title mb-2">Pathologies actives</h4>
+        <h4 className="pd-section-title mb-2">{t('pd.active_conditions')}</h4>
         {pathologies.filter((p:any)=>p.statut==='active').map((p:any) => <span key={p.id} className="tag tag-purple me-1">{p.nom}</span>)}
-        {!pathologies.filter((p:any)=>p.statut==='active').length && <p className="text-muted">Aucune</p>}
+        {!pathologies.filter((p:any)=>p.statut==='active').length && <p className="text-muted">{t('common.none_f')}</p>}
       </div>
     </div>
   );
@@ -227,45 +235,45 @@ function AttributionTile({ patientId, attributions, medecins, user, onRefresh }:
       await createAttribution({ patient_id: patientId, medecin_user_id: Number(medecinId), propose: canPropose ? propose : false });
       setMedecinId(''); setPropose(false); setAdding(false);
       onRefresh();
-    } catch (err: any) { showSnackbar(err.response?.data?.error || 'Erreur', 'error'); }
+    } catch (err: any) { showSnackbar(err.response?.data?.error || t('common.error'), 'error'); }
   };
 
   const handleValidate = async (id: number) => {
     try { await validateAttribution(id); onRefresh(); }
-    catch (err: any) { showSnackbar(err.response?.data?.error || 'Erreur', 'error'); }
+    catch (err: any) { showSnackbar(err.response?.data?.error || t('common.error'), 'error'); }
   };
   const handleCloture = async (id: number) => {
-    const motif = prompt('Motif de clôture (optionnel) :') ?? undefined;
+    const motif = prompt(t('pd.close_reason_prompt')) ?? undefined;
     try { await cloturerAttribution(id, motif); onRefresh(); }
-    catch (err: any) { showSnackbar(err.response?.data?.error || 'Erreur', 'error'); }
+    catch (err: any) { showSnackbar(err.response?.data?.error || t('common.error'), 'error'); }
   };
 
   return (
     <div className="tile">
       <div className="d-flex justify-between align-center mb-2">
-        <h4 className="pd-section-title">Médecin titulaire</h4>
+        <h4 className="pd-section-title">{t('pd.attending_doctor')}</h4>
         {canCreate && !adding && (
-          <button className="btn-ghost btn-sm" onClick={() => setAdding(true)}><i className="bi bi-plus"></i> Assigner</button>
+          <button className="btn-ghost btn-sm" onClick={() => setAdding(true)}><i className="bi bi-plus"></i> {t('pd.assign')}</button>
         )}
       </div>
       {actifs.length === 0 && proposes.length === 0 && !adding && (
-        <p className="text-muted text-xs">Aucun médecin titulaire</p>
+        <p className="text-muted text-xs">{t('pd.no_attending')}</p>
       )}
       {actifs.map(a => (
         <div className="pd-card" key={a.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <strong>Dr. {a.medecin_prenom} {a.medecin_nom}</strong>
+              <strong>{t('common.dr_name', { name: `${a.medecin_prenom} ${a.medecin_nom}` })}</strong>
               {a.medecin_specialite && <span className="text-muted ms-1 text-xs">{a.medecin_specialite}</span>}
-              <span className="tag tag-green ms-2">actif</span>
+              <span className="tag tag-green ms-2">{t('pd.attr.active')}</span>
             </div>
             {(user?.role === 'admin' || user?.role === 'reception' || (user?.role === 'medecin' && a.medecin_user_id === user.id)) && (
-              <button className="btn-ghost btn-sm" onClick={() => handleCloture(a.id)} title="Clôturer"><i className="bi bi-x-circle text-danger"></i></button>
+              <button className="btn-ghost btn-sm" onClick={() => handleCloture(a.id)} title={t('pd.close')} aria-label={t('pd.close')}><i className="bi bi-x-circle text-danger"></i></button>
             )}
           </div>
           {a.created_by_nom && (
             <div className="text-muted text-xs mt-1">
-              assigné par {a.created_by_prenom} {a.created_by_nom} ({a.created_by_role})
+              {t('pd.assigned_by', { name: `${a.created_by_prenom} ${a.created_by_nom}`, role: a.created_by_role ?? '' })}
             </div>
           )}
         </div>
@@ -274,16 +282,16 @@ function AttributionTile({ patientId, attributions, medecins, user, onRefresh }:
         <div className="pd-card pd-card-proposed" key={a.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <strong>Dr. {a.medecin_prenom} {a.medecin_nom}</strong>
-              <span className="tag tag-orange ms-2">proposé</span>
+              <strong>{t('common.dr_name', { name: `${a.medecin_prenom} ${a.medecin_nom}` })}</strong>
+              <span className="tag tag-orange ms-2">{t('pd.attr.proposed')}</span>
             </div>
             {user?.role === 'medecin' && a.medecin_user_id === user.id && (
-              <button className="btn-primary btn-sm" onClick={() => handleValidate(a.id)}>Valider</button>
+              <button className="btn-primary btn-sm" onClick={() => handleValidate(a.id)}>{t('pd.validate')}</button>
             )}
           </div>
           {a.created_by_nom && (
             <div className="text-muted text-xs mt-1">
-              proposé par {a.created_by_prenom} {a.created_by_nom} ({a.created_by_role})
+              {t('pd.proposed_by', { name: `${a.created_by_prenom} ${a.created_by_nom}`, role: a.created_by_role ?? '' })}
             </div>
           )}
         </div>
@@ -291,28 +299,28 @@ function AttributionTile({ patientId, attributions, medecins, user, onRefresh }:
       {adding && canCreate && (
         <div className="pd-card pd-card-form">
           <select className="form-select mb-1" value={medecinId} onChange={e => setMedecinId(e.target.value)}>
-            <option value="">Choisir un médecin…</option>
-            {medecins.map(m => <option key={m.id} value={m.id}>Dr. {m.prenom} {m.nom}{m.specialite ? ` — ${m.specialite}` : ''}</option>)}
+            <option value="">{t('pd.choose_doctor')}</option>
+            {medecins.map(m => <option key={m.id} value={m.id}>{t('common.dr_name', { name: `${m.prenom} ${m.nom}` })}{m.specialite ? ` — ${m.specialite}` : ''}</option>)}
           </select>
           {canPropose && (
             <label className="d-flex align-center gap-1 text-xs mb-1">
               <input type="checkbox" checked={propose} onChange={e => setPropose(e.target.checked)} />
-              <span className="text-muted">Demander la validation du médecin</span>
+              <span className="text-muted">{t('pd.ask_doctor_validation')}</span>
             </label>
           )}
           <div className="d-flex gap-1">
-            <button className="btn-primary btn-sm" onClick={handleCreate} disabled={!medecinId}>{propose ? 'Proposer' : 'Assigner'}</button>
-            <button className="btn-ghost btn-sm" onClick={() => { setAdding(false); setMedecinId(''); setPropose(false); }}>Annuler</button>
+            <button className="btn-primary btn-sm" onClick={handleCreate} disabled={!medecinId}>{propose ? t('pd.propose') : t('pd.assign')}</button>
+            <button className="btn-ghost btn-sm" onClick={() => { setAdding(false); setMedecinId(''); setPropose(false); }}>{t('common.cancel')}</button>
           </div>
         </div>
       )}
       {cloturees.length > 0 && (
         <details className="mt-2">
-          <summary className="text-muted text-xs pd-summary">Historique ({cloturees.length})</summary>
+          <summary className="text-muted text-xs pd-summary">{t('pd.history', { n: cloturees.length })}</summary>
           {cloturees.map(a => (
             <div className="pd-history-item" key={a.id}>
-              Dr. {a.medecin_prenom} {a.medecin_nom}
-              <span className="text-muted"> — clôturée {a.date_cloture ? new Date(a.date_cloture).toLocaleDateString(intlLocale()) : ''}</span>
+              {t('common.dr_name', { name: `${a.medecin_prenom} ${a.medecin_nom}` })}
+              <span className="text-muted"> — {t('pd.closed_on')} {a.date_cloture ? new Date(a.date_cloture).toLocaleDateString(intlLocale()) : ''}</span>
               {a.motif_cloture && <div className="text-muted text-xs">{a.motif_cloture}</div>}
             </div>
           ))}
@@ -327,25 +335,25 @@ function VitauxTab({ data, patientId, medecins, onRefresh, showModal, setShowMod
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createVitaux(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Signes vitaux</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vitaux')}><i className="bi bi-plus"></i> Mesure</button></div>
-      <table className="data-table"><thead><tr><th>Date</th><th>T°</th><th>TA</th><th>Pouls</th><th>SpO2</th><th>Poids</th><th>Taille</th></tr></thead>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.tab.vitaux')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vitaux')}><i className="bi bi-plus"></i> {t('pd.measurement')}</button></div>
+      <table className="data-table"><thead><tr><th>{t('common.date')}</th><th>{t('vitals.temp_short')}</th><th>{t('vitals.bp_short')}</th><th>{t('vitals.pulse')}</th><th>SpO2</th><th>{t('vitals.weight')}</th><th>{t('vitals.height')}</th></tr></thead>
         <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_mesure).toLocaleString(intlLocale())}</td><td>{v.temperature ? `${v.temperature}°C` : '-'}</td><td>{v.tension_systolique ? `${v.tension_systolique}/${v.tension_diastolique}` : '-'}</td><td>{v.pouls || '-'}</td><td>{v.saturation_o2 ? `${v.saturation_o2}%` : '-'}</td><td>{v.poids ? `${v.poids}kg` : '-'}</td><td>{v.taille ? `${v.taille}cm` : '-'}</td></tr>)}
-        {!data.length && <tr><td colSpan={7} className="table-empty">Aucune mesure</td></tr>}</tbody>
+        {!data.length && <tr><td colSpan={7} className="table-empty">{t('pd.no_measurement')}</td></tr>}</tbody>
       </table>
       {showModal === 'vitaux' && (
         <div className="modal-overlay" onClick={() => setShowModal(null)}><div className="modal-container modal-lg" onClick={e=>e.stopPropagation()}>
-          <div className="modal-header"><h3>Nouveaux signes vitaux</h3><button className="btn-icon" onClick={() => setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
+          <div className="modal-header"><h3>{t('pd.new_vitals')}</h3><button className="btn-icon" onClick={() => setShowModal(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
           <form onSubmit={handleSubmit}><div className="modal-body"><div className="grid-3">
-            <div className="form-group"><label className="form-label">Température (°C)</label><input type="number" step="0.1" className="form-input" value={form.temperature} onChange={e=>setForm({...form,temperature:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">TA Systolique</label><input type="number" className="form-input" value={form.tension_systolique} onChange={e=>setForm({...form,tension_systolique:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">TA Diastolique</label><input type="number" className="form-input" value={form.tension_diastolique} onChange={e=>setForm({...form,tension_diastolique:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">Pouls (bpm)</label><input type="number" className="form-input" value={form.pouls} onChange={e=>setForm({...form,pouls:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.temperature_c')}</label><input type="number" step="0.1" className="form-input" value={form.temperature} onChange={e=>setForm({...form,temperature:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.systolic')}</label><input type="number" className="form-input" value={form.tension_systolique} onChange={e=>setForm({...form,tension_systolique:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.diastolic')}</label><input type="number" className="form-input" value={form.tension_diastolique} onChange={e=>setForm({...form,tension_diastolique:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.pulse_bpm')}</label><input type="number" className="form-input" value={form.pouls} onChange={e=>setForm({...form,pouls:e.target.value})} /></div>
             <div className="form-group"><label className="form-label">SpO2 (%)</label><input type="number" className="form-input" value={form.saturation_o2} onChange={e=>setForm({...form,saturation_o2:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">Fréq. resp.</label><input type="number" className="form-input" value={form.frequence_respiratoire} onChange={e=>setForm({...form,frequence_respiratoire:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">Poids (kg)</label><input type="number" step="0.1" className="form-input" value={form.poids} onChange={e=>setForm({...form,poids:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">Taille (cm)</label><input type="number" step="0.1" className="form-input" value={form.taille} onChange={e=>setForm({...form,taille:e.target.value})} /></div>
-            <div className="form-group"><label className="form-label">Glycémie</label><input type="number" step="0.01" className="form-input" value={form.glycemie} onChange={e=>setForm({...form,glycemie:e.target.value})} /></div>
-          </div></div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>Annuler</button><button type="submit" className="btn-primary">Enregistrer</button></div></form>
+            <div className="form-group"><label className="form-label">{t('vitals.resp_rate')}</label><input type="number" className="form-input" value={form.frequence_respiratoire} onChange={e=>setForm({...form,frequence_respiratoire:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.weight_kg')}</label><input type="number" step="0.1" className="form-input" value={form.poids} onChange={e=>setForm({...form,poids:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.height_cm')}</label><input type="number" step="0.1" className="form-input" value={form.taille} onChange={e=>setForm({...form,taille:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('vitals.glucose')}</label><input type="number" step="0.01" className="form-input" value={form.glycemie} onChange={e=>setForm({...form,glycemie:e.target.value})} /></div>
+          </div></div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>{t('common.cancel')}</button><button type="submit" className="btn-primary">{t('common.save')}</button></div></form>
         </div></div>
       )}
     </div>
@@ -357,22 +365,22 @@ function AllergiesTab({ data, patientId, onRefresh, showModal, setShowModal }: a
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createAllergie(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Allergies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('allergie')}><i className="bi bi-plus"></i> Allergie</button></div>
-      <table className="data-table"><thead><tr><th>Allergène</th><th>Type</th><th>Sévérité</th><th>Réaction</th><th>Statut</th></tr></thead>
-        <tbody>{data.map((a:any) => <tr key={a.id}><td>{a.allergene}</td><td><span className="tag tag-blue">{a.type_allergie}</span></td><td><span className={`tag ${a.severite==='severe'||a.severite==='fatale'?'tag-red':a.severite==='moderee'?'tag-orange':'tag-yellow'}`}>{a.severite}</span></td><td>{a.reaction||'-'}</td><td>{a.active ? <span className="tag tag-red">Active</span> : <span className="tag tag-gray">Inactive</span>}</td></tr>)}
-        {!data.length && <tr><td colSpan={5} className="table-empty">Aucune allergie</td></tr>}</tbody>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.tab.allergies')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('allergie')}><i className="bi bi-plus"></i> {t('pd.allergy')}</button></div>
+      <table className="data-table"><thead><tr><th>{t('pd.allergen')}</th><th>{t('common.type')}</th><th>{t('pd.severity')}</th><th>{t('pd.reaction')}</th><th>{t('common.status')}</th></tr></thead>
+        <tbody>{data.map((a:any) => <tr key={a.id}><td>{a.allergene}</td><td><span className="tag tag-blue">{tv('allergy.type', a.type_allergie)}</span></td><td><span className={`tag ${a.severite==='severe'||a.severite==='fatale'?'tag-red':a.severite==='moderee'?'tag-orange':'tag-yellow'}`}>{tv('allergy.severity', a.severite)}</span></td><td>{a.reaction||'-'}</td><td>{a.active ? <span className="tag tag-red">{t('common.active_f')}</span> : <span className="tag tag-gray">{t('common.inactive_f')}</span>}</td></tr>)}
+        {!data.length && <tr><td colSpan={5} className="table-empty">{t('pd.no_allergy')}</td></tr>}</tbody>
       </table>
       {showModal === 'allergie' && (
         <div className="modal-overlay" onClick={()=>setShowModal(null)}><div className="modal-container" onClick={e=>e.stopPropagation()}>
-          <div className="modal-header"><h3>Nouvelle allergie</h3><button className="btn-icon" onClick={()=>setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
+          <div className="modal-header"><h3>{t('pd.new_allergy')}</h3><button className="btn-icon" onClick={()=>setShowModal(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
           <form onSubmit={handleSubmit}><div className="modal-body">
-            <div className="form-group"><label className="form-label">Allergène *</label><input type="text" className="form-input" value={form.allergene} onChange={e=>setForm({...form,allergene:e.target.value})} required /></div>
+            <div className="form-group"><label className="form-label">{t('pd.allergen_req')}</label><input type="text" className="form-input" value={form.allergene} onChange={e=>setForm({...form,allergene:e.target.value})} required /></div>
             <div className="grid-2">
-              <div className="form-group"><label className="form-label">Type</label><select className="form-select" value={form.type_allergie} onChange={e=>setForm({...form,type_allergie:e.target.value})}><option value="medicament">Médicament</option><option value="alimentaire">Alimentaire</option><option value="environnement">Environnement</option><option value="autre">Autre</option></select></div>
-              <div className="form-group"><label className="form-label">Sévérité</label><select className="form-select" value={form.severite} onChange={e=>setForm({...form,severite:e.target.value})}><option value="legere">Légère</option><option value="moderee">Modérée</option><option value="severe">Sévère</option><option value="fatale">Fatale</option></select></div>
+              <div className="form-group"><label className="form-label">{t('common.type')}</label><select className="form-select" value={form.type_allergie} onChange={e=>setForm({...form,type_allergie:e.target.value})}><option value="medicament">{t('allergy.type.medicament')}</option><option value="alimentaire">{t('allergy.type.alimentaire')}</option><option value="environnement">{t('allergy.type.environnement')}</option><option value="autre">{t('allergy.type.autre')}</option></select></div>
+              <div className="form-group"><label className="form-label">{t('pd.severity')}</label><select className="form-select" value={form.severite} onChange={e=>setForm({...form,severite:e.target.value})}><option value="legere">{t('allergy.severity.legere')}</option><option value="moderee">{t('allergy.severity.moderee')}</option><option value="severe">{t('allergy.severity.severe')}</option><option value="fatale">{t('allergy.severity.fatale')}</option></select></div>
             </div>
-            <div className="form-group"><label className="form-label">Réaction</label><input type="text" className="form-input" value={form.reaction} onChange={e=>setForm({...form,reaction:e.target.value})} /></div>
-          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>Annuler</button><button type="submit" className="btn-primary">Enregistrer</button></div></form>
+            <div className="form-group"><label className="form-label">{t('pd.reaction')}</label><input type="text" className="form-input" value={form.reaction} onChange={e=>setForm({...form,reaction:e.target.value})} /></div>
+          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>{t('common.cancel')}</button><button type="submit" className="btn-primary">{t('common.save')}</button></div></form>
         </div></div>
       )}
     </div>
@@ -384,25 +392,25 @@ function PathologiesTab({ data, patientId, onRefresh, showModal, setShowModal }:
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createPathologie(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Pathologies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('pathologie')}><i className="bi bi-plus"></i> Pathologie</button></div>
-      <table className="data-table"><thead><tr><th>Nom</th><th>Code CIM</th><th>Statut</th><th>Début</th><th>Notes</th></tr></thead>
-        <tbody>{data.map((p:any) => <tr key={p.id}><td>{p.nom}</td><td>{p.code_cim||'-'}</td><td><span className={`tag ${p.statut==='active'?'tag-red':p.statut==='resolue'?'tag-green':'tag-gray'}`}>{p.statut}</span></td><td>{p.date_debut ? new Date(p.date_debut).toLocaleDateString(intlLocale()) : '-'}</td><td>{p.notes||'-'}</td></tr>)}
-        {!data.length && <tr><td colSpan={5} className="table-empty">Aucune pathologie</td></tr>}</tbody>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.tab.pathologies')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('pathologie')}><i className="bi bi-plus"></i> {t('pd.condition')}</button></div>
+      <table className="data-table"><thead><tr><th>{t('pd.name')}</th><th>{t('pd.icd_code')}</th><th>{t('common.status')}</th><th>{t('pd.start')}</th><th>{t('pd.tab.notes')}</th></tr></thead>
+        <tbody>{data.map((p:any) => <tr key={p.id}><td>{p.nom}</td><td>{p.code_cim||'-'}</td><td><span className={`tag ${p.statut==='active'?'tag-red':p.statut==='resolue'?'tag-green':'tag-gray'}`}>{tv('condition.status', p.statut)}</span></td><td>{p.date_debut ? new Date(p.date_debut).toLocaleDateString(intlLocale()) : '-'}</td><td>{p.notes||'-'}</td></tr>)}
+        {!data.length && <tr><td colSpan={5} className="table-empty">{t('pd.no_condition')}</td></tr>}</tbody>
       </table>
       {showModal === 'pathologie' && (
         <div className="modal-overlay" onClick={()=>setShowModal(null)}><div className="modal-container" onClick={e=>e.stopPropagation()}>
-          <div className="modal-header"><h3>Nouvelle pathologie</h3><button className="btn-icon" onClick={()=>setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
+          <div className="modal-header"><h3>{t('pd.new_condition')}</h3><button className="btn-icon" onClick={()=>setShowModal(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
           <form onSubmit={handleSubmit}><div className="modal-body">
             <div className="grid-2">
-              <div className="form-group"><label className="form-label">Nom *</label><input type="text" className="form-input" value={form.nom} onChange={e=>setForm({...form,nom:e.target.value})} required /></div>
-              <div className="form-group"><label className="form-label">Code CIM-10</label><Cim10Input value={form.code_cim} onChange={(code, suggestion) => setForm({ ...form, code_cim: code, nom: suggestion ? suggestion.libelle : form.nom })} /></div>
+              <div className="form-group"><label className="form-label">{t('pd.name_req')}</label><input type="text" className="form-input" value={form.nom} onChange={e=>setForm({...form,nom:e.target.value})} required /></div>
+              <div className="form-group"><label className="form-label">{t('pd.icd10_code')}</label><Cim10Input value={form.code_cim} onChange={(code, suggestion) => setForm({ ...form, code_cim: code, nom: suggestion ? suggestion.libelle : form.nom })} /></div>
             </div>
             <div className="grid-2">
-              <div className="form-group"><label className="form-label">Statut</label><select className="form-select" value={form.statut} onChange={e=>setForm({...form,statut:e.target.value})}><option value="active">Active</option><option value="inactive">Inactive</option><option value="resolue">Résolue</option></select></div>
-              <div className="form-group"><label className="form-label">Date début</label><input type="date" className="form-input" value={form.date_debut} onChange={e=>setForm({...form,date_debut:e.target.value})} /></div>
+              <div className="form-group"><label className="form-label">{t('common.status')}</label><select className="form-select" value={form.statut} onChange={e=>setForm({...form,statut:e.target.value})}><option value="active">{t('condition.status.active')}</option><option value="inactive">{t('condition.status.inactive')}</option><option value="resolue">{t('condition.status.resolue')}</option></select></div>
+              <div className="form-group"><label className="form-label">{t('pd.start_date')}</label><input type="date" className="form-input" value={form.date_debut} onChange={e=>setForm({...form,date_debut:e.target.value})} /></div>
             </div>
-            <div className="form-group"><label className="form-label">Notes</label><textarea className="form-textarea" rows={2} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} /></div>
-          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>Annuler</button><button type="submit" className="btn-primary">Enregistrer</button></div></form>
+            <div className="form-group"><label className="form-label">{t('pd.tab.notes')}</label><textarea className="form-textarea" rows={2} value={form.notes} onChange={e=>setForm({...form,notes:e.target.value})} /></div>
+          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>{t('common.cancel')}</button><button type="submit" className="btn-primary">{t('common.save')}</button></div></form>
         </div></div>
       )}
     </div>
@@ -433,76 +441,76 @@ function PrescriptionsTab({ data, patientId, medecins, onRefresh, showModal, set
         setAllergyWarning({ allergies: r.allergies ?? [], fatal: r.code === 'allergy_fatal' });
         return;
       }
-      showSnackbar(r?.error || 'Erreur', 'error');
+      showSnackbar(r?.error || t('common.error'), 'error');
     }
   };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Prescriptions</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('prescription')}><i className="bi bi-plus"></i> Prescription</button></div>
-      <table className="data-table"><thead><tr><th>Médicament</th><th>Dosage</th><th>Fréquence</th><th>Durée</th><th>Voie</th><th>Médecin</th><th>Dispensé</th><th>Statut</th></tr></thead>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.tab.prescriptions')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('prescription')}><i className="bi bi-plus"></i> {t('pd.prescription')}</button></div>
+      <table className="data-table"><thead><tr><th>{t('pd.drug')}</th><th>{t('pd.dosage')}</th><th>{t('pd.frequency')}</th><th>{t('pd.duration')}</th><th>{t('pd.route')}</th><th>{t('common.doctor')}</th><th>{t('pd.dispensed')}</th><th>{t('common.status')}</th></tr></thead>
         <tbody>{data.map((p:any) => <tr key={p.id}>
           <td className="fw-600">{p.medicament}</td>
           <td>{p.dosage||'-'}</td>
           <td>{p.frequence||'-'}</td>
           <td>{p.duree||'-'}</td>
           <td>{p.voie||'-'}</td>
-          <td>Dr. {p.medecin_prenom} {p.medecin_nom}</td>
+          <td>{t('common.dr_name', { name: `${p.medecin_prenom} ${p.medecin_nom}` })}</td>
           <td>
             {p.dispensations_count > 0 ? (
-              <span className="tag tag-blue" title={`${p.dispensations_total} unité(s) délivrée(s)`}>
+              <span className="tag tag-blue" title={t('pd.units_dispensed', { n: p.dispensations_total })}>
                 <i className="bi bi-capsule"></i> {p.dispensations_count}× ({p.dispensations_total})
               </span>
             ) : (
               <span className="text-muted text-xs">—</span>
             )}
           </td>
-          <td><span className={`tag ${p.statut==='active'?'tag-green':p.statut==='terminee'?'tag-gray':'tag-red'}`}>{p.statut}</span></td>
+          <td><span className={`tag ${p.statut==='active'?'tag-green':p.statut==='terminee'?'tag-gray':'tag-red'}`}>{tv('prescription.status', p.statut)}</span></td>
         </tr>)}
-        {!data.length && <tr><td colSpan={8} className="table-empty">Aucune prescription</td></tr>}</tbody>
+        {!data.length && <tr><td colSpan={8} className="table-empty">{t('pd.no_prescription')}</td></tr>}</tbody>
       </table>
       {showModal === 'prescription' && (
         <div className="modal-overlay" onClick={()=>setShowModal(null)}><div className="modal-container modal-lg" onClick={e=>e.stopPropagation()}>
-          <div className="modal-header"><h3>Nouvelle prescription</h3><button className="btn-icon" onClick={()=>setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
+          <div className="modal-header"><h3>{t('pd.new_prescription')}</h3><button className="btn-icon" onClick={()=>setShowModal(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
           <form onSubmit={handleSubmit}><div className="modal-body">
             {allergyWarning && (
               <div className={`notification notification-${allergyWarning.fatal ? 'error' : 'warning'} mb-2`}>
                 <i className="bi bi-exclamation-octagon"></i>
                 <div>
-                  <strong>{allergyWarning.fatal ? 'Allergie FATALE documentée — prescription bloquée' : 'Allergie documentée'}</strong>
+                  <strong>{allergyWarning.fatal ? t('pd.allergy_fatal_block') : t('pd.allergy_documented')}</strong>
                   <ul className="pd-list">
                     {allergyWarning.allergies.map((a, i) => (
-                      <li key={i}>{a.allergene}{a.severite ? ` (${a.severite})` : ''}{a.reaction ? ` — ${a.reaction}` : ''}</li>
+                      <li key={i}>{a.allergene}{a.severite ? ` (${tv('allergy.severity', a.severite)})` : ''}{a.reaction ? ` — ${a.reaction}` : ''}</li>
                     ))}
                   </ul>
                   {!allergyWarning.fatal && (
                     <label className="d-flex align-center gap-1 mt-2 text-sm">
                       <input type="checkbox" checked={acknowledgedOverride} onChange={e => setAcknowledgedOverride(e.target.checked)} />
-                      <span>Je confirme prescrire malgré l'allergie (sera enregistré dans l'audit)</span>
+                      <span>{t('pd.allergy_override')}</span>
                     </label>
                   )}
                   {allergyWarning.fatal && (
                     <p className="text-muted text-xs mt-1">
-                      Pour prescrire ce médicament, retirez d'abord l'allergie du dossier du patient.
+                      {t('pd.allergy_fatal_help')}
                     </p>
                   )}
                 </div>
               </div>
             )}
             <div className="grid-2">
-              <div className="form-group"><label className="form-label">Médicament *</label><input type="text" className="form-input" value={form.medicament} onChange={e=>{setForm({...form,medicament:e.target.value}); setAllergyWarning(null); setAcknowledgedOverride(false);}} required /></div>
-              <div className="form-group"><label className="form-label">Médecin</label><select className="form-select" value={form.medecin_id} onChange={e=>setForm({...form,medecin_id:e.target.value})}><option value="">Sélectionner...</option>{medecins.map((m:any) => <option key={m.id} value={m.id}>Dr. {m.prenom} {m.nom}</option>)}</select></div>
+              <div className="form-group"><label className="form-label">{t('pd.drug_req')}</label><input type="text" className="form-input" value={form.medicament} onChange={e=>{setForm({...form,medicament:e.target.value}); setAllergyWarning(null); setAcknowledgedOverride(false);}} required /></div>
+              <div className="form-group"><label className="form-label">{t('common.doctor')}</label><select className="form-select" value={form.medecin_id} onChange={e=>setForm({...form,medecin_id:e.target.value})}><option value="">{t('common.select')}</option>{medecins.map((m:any) => <option key={m.id} value={m.id}>{t('common.dr_name', { name: `${m.prenom} ${m.nom}` })}</option>)}</select></div>
             </div>
             <div className="grid-3">
-              <div className="form-group"><label className="form-label">Dosage</label><input type="text" className="form-input" value={form.dosage} onChange={e=>setForm({...form,dosage:e.target.value})} placeholder="ex: 500mg" /></div>
-              <div className="form-group"><label className="form-label">Fréquence</label><input type="text" className="form-input" value={form.frequence} onChange={e=>setForm({...form,frequence:e.target.value})} placeholder="ex: 3x/jour" /></div>
-              <div className="form-group"><label className="form-label">Durée</label><input type="text" className="form-input" value={form.duree} onChange={e=>setForm({...form,duree:e.target.value})} placeholder="ex: 7 jours" /></div>
+              <div className="form-group"><label className="form-label">{t('pd.dosage')}</label><input type="text" className="form-input" value={form.dosage} onChange={e=>setForm({...form,dosage:e.target.value})} placeholder={t('pd.dosage_placeholder')} /></div>
+              <div className="form-group"><label className="form-label">{t('pd.frequency')}</label><input type="text" className="form-input" value={form.frequence} onChange={e=>setForm({...form,frequence:e.target.value})} placeholder={t('pd.frequency_placeholder')} /></div>
+              <div className="form-group"><label className="form-label">{t('pd.duration')}</label><input type="text" className="form-input" value={form.duree} onChange={e=>setForm({...form,duree:e.target.value})} placeholder={t('pd.duration_placeholder')} /></div>
             </div>
-            <div className="form-group"><label className="form-label">Voie d'administration</label><select className="form-select" value={form.voie} onChange={e=>setForm({...form,voie:e.target.value})}><option value="">Sélectionner...</option><option value="orale">Orale</option><option value="iv">Intraveineuse</option><option value="im">Intramusculaire</option><option value="sc">Sous-cutanée</option><option value="topique">Topique</option><option value="rectale">Rectale</option></select></div>
-            <div className="form-group"><label className="form-label">Instructions</label><textarea className="form-textarea" rows={2} value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})} /></div>
+            <div className="form-group"><label className="form-label">{t('pd.route_full')}</label><select className="form-select" value={form.voie} onChange={e=>setForm({...form,voie:e.target.value})}><option value="">{t('common.select')}</option><option value="orale">{t('route.orale')}</option><option value="iv">{t('route.iv')}</option><option value="im">{t('route.im')}</option><option value="sc">{t('route.sc')}</option><option value="topique">{t('route.topique')}</option><option value="rectale">{t('route.rectale')}</option></select></div>
+            <div className="form-group"><label className="form-label">{t('pd.instructions')}</label><textarea className="form-textarea" rows={2} value={form.instructions} onChange={e=>setForm({...form,instructions:e.target.value})} /></div>
           </div><div className="modal-footer">
-            <button type="button" className="btn-secondary" onClick={()=>{setShowModal(null); setAllergyWarning(null); setAcknowledgedOverride(false);}}>Annuler</button>
+            <button type="button" className="btn-secondary" onClick={()=>{setShowModal(null); setAllergyWarning(null); setAcknowledgedOverride(false);}}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary" disabled={!!(allergyWarning?.fatal) || (!!allergyWarning && !acknowledgedOverride)}>
-              {allergyWarning && !allergyWarning.fatal ? 'Confirmer la prescription' : 'Prescrire'}
+              {allergyWarning && !allergyWarning.fatal ? t('pd.confirm_prescription') : t('pd.prescribe')}
             </button>
           </div></form>
         </div></div>
@@ -516,26 +524,26 @@ function VaccinationsTab({ data, patientId, medecins, onRefresh, showModal, setS
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createVaccination(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Vaccinations</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vaccination')}><i className="bi bi-plus"></i> Vaccination</button></div>
-      <table className="data-table"><thead><tr><th>Date</th><th>Vaccin</th><th>Dose</th><th>Lot</th><th>Site</th><th>Rappel</th></tr></thead>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.tab.vaccinations')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vaccination')}><i className="bi bi-plus"></i> {t('pd.vaccination')}</button></div>
+      <table className="data-table"><thead><tr><th>{t('common.date')}</th><th>{t('pd.vaccine')}</th><th>{t('pd.dose')}</th><th>{t('pd.batch')}</th><th>{t('pd.site')}</th><th>{t('pd.booster')}</th></tr></thead>
         <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_vaccination).toLocaleDateString(intlLocale())}</td><td className="fw-600">{v.vaccin}</td><td>{v.dose||'-'}</td><td>{v.lot||'-'}</td><td>{v.site_injection||'-'}</td><td>{v.date_rappel ? new Date(v.date_rappel).toLocaleDateString(intlLocale()) : '-'}</td></tr>)}
-        {!data.length && <tr><td colSpan={6} className="table-empty">Aucune vaccination</td></tr>}</tbody>
+        {!data.length && <tr><td colSpan={6} className="table-empty">{t('pd.no_vaccination')}</td></tr>}</tbody>
       </table>
       {showModal === 'vaccination' && (
         <div className="modal-overlay" onClick={()=>setShowModal(null)}><div className="modal-container" onClick={e=>e.stopPropagation()}>
-          <div className="modal-header"><h3>Nouvelle vaccination</h3><button className="btn-icon" onClick={()=>setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
+          <div className="modal-header"><h3>{t('pd.new_vaccination')}</h3><button className="btn-icon" onClick={()=>setShowModal(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
           <form onSubmit={handleSubmit}><div className="modal-body">
-            <div className="form-group"><label className="form-label">Vaccin *</label><input type="text" className="form-input" value={form.vaccin} onChange={e=>setForm({...form,vaccin:e.target.value})} required /></div>
+            <div className="form-group"><label className="form-label">{t('pd.vaccine_req')}</label><input type="text" className="form-input" value={form.vaccin} onChange={e=>setForm({...form,vaccin:e.target.value})} required /></div>
             <div className="grid-3">
-              <div className="form-group"><label className="form-label">Dose</label><input type="text" className="form-input" value={form.dose} onChange={e=>setForm({...form,dose:e.target.value})} placeholder="ex: 1ère dose" /></div>
-              <div className="form-group"><label className="form-label">Lot</label><input type="text" className="form-input" value={form.lot} onChange={e=>setForm({...form,lot:e.target.value})} /></div>
-              <div className="form-group"><label className="form-label">Site injection</label><input type="text" className="form-input" value={form.site_injection} onChange={e=>setForm({...form,site_injection:e.target.value})} placeholder="ex: bras gauche" /></div>
+              <div className="form-group"><label className="form-label">{t('pd.dose')}</label><input type="text" className="form-input" value={form.dose} onChange={e=>setForm({...form,dose:e.target.value})} placeholder={t('pd.dose_placeholder')} /></div>
+              <div className="form-group"><label className="form-label">{t('pd.batch')}</label><input type="text" className="form-input" value={form.lot} onChange={e=>setForm({...form,lot:e.target.value})} /></div>
+              <div className="form-group"><label className="form-label">{t('pd.injection_site')}</label><input type="text" className="form-input" value={form.site_injection} onChange={e=>setForm({...form,site_injection:e.target.value})} placeholder={t('pd.site_placeholder')} /></div>
             </div>
             <div className="grid-2">
-              <div className="form-group"><label className="form-label">Date</label><input type="date" className="form-input" value={form.date_vaccination} onChange={e=>setForm({...form,date_vaccination:e.target.value})} /></div>
-              <div className="form-group"><label className="form-label">Date rappel</label><input type="date" className="form-input" value={form.date_rappel} onChange={e=>setForm({...form,date_rappel:e.target.value})} /></div>
+              <div className="form-group"><label className="form-label">{t('common.date')}</label><input type="date" className="form-input" value={form.date_vaccination} onChange={e=>setForm({...form,date_vaccination:e.target.value})} /></div>
+              <div className="form-group"><label className="form-label">{t('pd.booster_date')}</label><input type="date" className="form-input" value={form.date_rappel} onChange={e=>setForm({...form,date_rappel:e.target.value})} /></div>
             </div>
-          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>Annuler</button><button type="submit" className="btn-primary">Enregistrer</button></div></form>
+          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>{t('common.cancel')}</button><button type="submit" className="btn-primary">{t('common.save')}</button></div></form>
         </div></div>
       )}
     </div>
@@ -548,30 +556,30 @@ function NotesTab({ data, patientId, onRefresh, showModal, setShowModal }: any) 
   const typeColors: Record<string,string> = { general:'tag-gray', clinique:'tag-blue', infirmier:'tag-green', administratif:'tag-purple' };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Notes & Commentaires</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('note')}><i className="bi bi-plus"></i> Note</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.notes_title')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('note')}><i className="bi bi-plus"></i> {t('pd.note')}</button></div>
       {data.map((n:any) => (
         <div key={n.id} className="tile mb-1">
           <div className="d-flex justify-between align-center mb-1">
-            <div className="d-flex align-center gap-1"><span className={`tag ${typeColors[n.type_note]||'tag-gray'}`}>{n.type_note}</span><strong>{n.titre || 'Sans titre'}</strong></div>
+            <div className="d-flex align-center gap-1"><span className={`tag ${typeColors[n.type_note]||'tag-gray'}`}>{tv('note.type', n.type_note)}</span><strong>{n.titre || t('pd.untitled')}</strong></div>
             <span className="text-muted text-xs">{new Date(n.created_at).toLocaleString(intlLocale())} — {n.auteur_prenom} {n.auteur_nom}</span>
           </div>
           <p className="text-md"><MentionContent content={n.contenu} mentions={n.mentions} /></p>
         </div>
       ))}
-      {!data.length && <div className="table-empty"><i className="bi bi-journal-text"></i>Aucune note</div>}
+      {!data.length && <div className="table-empty"><i className="bi bi-journal-text"></i>{t('pd.no_note')}</div>}
       {showModal === 'note' && (
         <div className="modal-overlay" onClick={()=>setShowModal(null)}><div className="modal-container" onClick={e=>e.stopPropagation()}>
-          <div className="modal-header"><h3>Nouvelle note</h3><button className="btn-icon" onClick={()=>setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
+          <div className="modal-header"><h3>{t('pd.new_note')}</h3><button className="btn-icon" onClick={()=>setShowModal(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
           <form onSubmit={handleSubmit}><div className="modal-body">
             <div className="grid-2">
-              <div className="form-group"><label className="form-label">Titre</label><input type="text" className="form-input" value={form.titre} onChange={e=>setForm({...form,titre:e.target.value})} /></div>
-              <div className="form-group"><label className="form-label">Type</label><select className="form-select" value={form.type_note} onChange={e=>setForm({...form,type_note:e.target.value})}><option value="general">Général</option><option value="clinique">Clinique</option><option value="infirmier">Infirmier</option><option value="administratif">Administratif</option></select></div>
+              <div className="form-group"><label className="form-label">{t('pd.title')}</label><input type="text" className="form-input" value={form.titre} onChange={e=>setForm({...form,titre:e.target.value})} /></div>
+              <div className="form-group"><label className="form-label">{t('common.type')}</label><select className="form-select" value={form.type_note} onChange={e=>setForm({...form,type_note:e.target.value})}><option value="general">{t('note.type.general')}</option><option value="clinique">{t('note.type.clinique')}</option><option value="infirmier">{t('note.type.infirmier')}</option><option value="administratif">{t('note.type.administratif')}</option></select></div>
             </div>
             <div className="form-group">
-              <label className="form-label">Contenu * <span className="text-muted label-hint">— tapez @ pour mentionner un collègue</span></label>
+              <label className="form-label">{t('pd.content_req')} <span className="text-muted label-hint">{t('pd.mention_hint')}</span></label>
               <MentionTextarea rows={4} value={form.contenu} onChange={v => setForm({ ...form, contenu: v })} required />
             </div>
-          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>Annuler</button><button type="submit" className="btn-primary">Enregistrer</button></div></form>
+          </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>{t('common.cancel')}</button><button type="submit" className="btn-primary">{t('common.save')}</button></div></form>
         </div></div>
       )}
     </div>
@@ -582,10 +590,10 @@ function AlertesTab({ data, patientId, onRefresh, showModal, setShowModal }: any
   const sevColors: Record<string,string> = { info:'tag-blue', warning:'tag-yellow', danger:'tag-orange', critical:'tag-red' };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Alertes</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-plus"></i> Alerte</button></div>
-      <table className="data-table"><thead><tr><th>Type</th><th>Message</th><th>Sévérité</th><th>Statut</th><th></th></tr></thead>
-        <tbody>{data.map((a:any) => <tr key={a.id}><td><span className="tag tag-gray">{a.type_alerte}</span></td><td>{a.message}</td><td><span className={`tag ${sevColors[a.severite]||'tag-gray'}`}>{a.severite}</span></td><td>{a.active ? <span className="tag tag-green">Active</span> : <span className="tag tag-gray">Inactive</span>}</td><td><button className="btn-ghost btn-sm" onClick={async () => { await toggleAlerte(a.id); onRefresh(); }}>{a.active ? 'Désactiver' : 'Activer'}</button></td></tr>)}
-        {!data.length && <tr><td colSpan={5} className="table-empty">Aucune alerte</td></tr>}</tbody>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">{t('pd.tab.alertes')}</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-plus"></i> {t('pd.alert')}</button></div>
+      <table className="data-table"><thead><tr><th>{t('common.type')}</th><th>{t('pd.message')}</th><th>{t('pd.severity')}</th><th>{t('common.status')}</th><th></th></tr></thead>
+        <tbody>{data.map((a:any) => <tr key={a.id}><td><span className="tag tag-gray">{tv('alert.type', a.type_alerte)}</span></td><td>{a.message}</td><td><span className={`tag ${sevColors[a.severite]||'tag-gray'}`}>{tv('alert.severity', a.severite)}</span></td><td>{a.active ? <span className="tag tag-green">{t('common.active_f')}</span> : <span className="tag tag-gray">{t('common.inactive_f')}</span>}</td><td><button className="btn-ghost btn-sm" onClick={async () => { await toggleAlerte(a.id); onRefresh(); }}>{a.active ? t('pd.deactivate') : t('pd.activate')}</button></td></tr>)}
+        {!data.length && <tr><td colSpan={5} className="table-empty">{t('pd.no_alert')}</td></tr>}</tbody>
       </table>
     </div>
   );
@@ -596,14 +604,14 @@ function AlerteModal({ patientId, onClose, onRefresh }: { patientId: number; onC
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createAlerte(form); onClose(); onRefresh(); };
   return (
     <div className="modal-overlay" onClick={onClose}><div className="modal-container" onClick={e=>e.stopPropagation()}>
-      <div className="modal-header"><h3>Nouvelle alerte</h3><button className="btn-icon" onClick={onClose}><i className="bi bi-x-lg"></i></button></div>
+      <div className="modal-header"><h3>{t('pd.new_alert')}</h3><button className="btn-icon" onClick={onClose} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
       <form onSubmit={handleSubmit}><div className="modal-body">
         <div className="grid-2">
-          <div className="form-group"><label className="form-label">Type</label><select className="form-select" value={form.type_alerte} onChange={e=>setForm({...form,type_alerte:e.target.value})}><option value="allergie">Allergie</option><option value="pathologie">Pathologie</option><option value="medicament">Médicament</option><option value="administratif">Administratif</option><option value="urgent">Urgent</option><option value="autre">Autre</option></select></div>
-          <div className="form-group"><label className="form-label">Sévérité</label><select className="form-select" value={form.severite} onChange={e=>setForm({...form,severite:e.target.value})}><option value="info">Info</option><option value="warning">Warning</option><option value="danger">Danger</option><option value="critical">Critique</option></select></div>
+          <div className="form-group"><label className="form-label">{t('common.type')}</label><select className="form-select" value={form.type_alerte} onChange={e=>setForm({...form,type_alerte:e.target.value})}><option value="allergie">{t('alert.type.allergie')}</option><option value="pathologie">{t('alert.type.pathologie')}</option><option value="medicament">{t('alert.type.medicament')}</option><option value="administratif">{t('alert.type.administratif')}</option><option value="urgent">{t('alert.type.urgent')}</option><option value="autre">{t('alert.type.autre')}</option></select></div>
+          <div className="form-group"><label className="form-label">{t('pd.severity')}</label><select className="form-select" value={form.severite} onChange={e=>setForm({...form,severite:e.target.value})}><option value="info">{t('alert.severity.info')}</option><option value="warning">{t('alert.severity.warning')}</option><option value="danger">{t('alert.severity.danger')}</option><option value="critical">{t('alert.severity.critical')}</option></select></div>
         </div>
-        <div className="form-group"><label className="form-label">Message *</label><textarea className="form-textarea" rows={3} value={form.message} onChange={e=>setForm({...form,message:e.target.value})} required /></div>
-      </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={onClose}>Annuler</button><button type="submit" className="btn-primary">Créer l'alerte</button></div></form>
+        <div className="form-group"><label className="form-label">{t('pd.message_req')}</label><textarea className="form-textarea" rows={3} value={form.message} onChange={e=>setForm({...form,message:e.target.value})} required /></div>
+      </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button><button type="submit" className="btn-primary">{t('pd.create_alert')}</button></div></form>
     </div></div>
   );
 }
@@ -615,30 +623,30 @@ function TimelineTab({ hist, fmt }: any) {
   // glance. Notes / allergies / pathologies use the createdAt as the
   // canonical timestamp since they don't have a domain-specific date.
   const medecinLabel = (prenom?: string | null, nom?: string | null) =>
-    (prenom || nom) ? ` — Dr. ${prenom ?? ''} ${nom ?? ''}`.trimEnd() : '';
+    (prenom || nom) ? ` — ${t('common.dr_name', { name: `${prenom ?? ''} ${nom ?? ''}`.trim() })}` : '';
   const auteurLabel = (prenom?: string | null, nom?: string | null) =>
     (prenom || nom) ? ` — ${prenom ?? ''} ${nom ?? ''}`.trim() : '';
 
   const timeline: Array<{ date: string; title: string; detail: string; icon: string; color: string }> = [
-    ...(hist?.consultations?.map((c: any) => ({ date: c.date_consultation, title: `Consultation${c.service_nom ? ' — ' + c.service_nom : ''}${medecinLabel(c.medecin_prenom, c.medecin_nom)}`, detail: c.diagnostic || c.motif || '', icon: 'bi-clipboard-pulse', color: '#0f62fe' })) || []),
-    ...(hist?.examens?.map((e: any) => ({ date: e.date_examen, title: `Examen — ${e.type_examen}`, detail: e.resultat || 'En attente', icon: 'bi-eyedropper', color: '#8a3ffc' })) || []),
-    ...(hist?.recettes?.map((r: any) => ({ date: r.date_recette, title: `Paiement — ${r.type_acte}`, detail: `${fmt(r.montant)}${r.mode_paiement ? ' • ' + r.mode_paiement : ''}`, icon: 'bi-cash', color: '#198038' })) || []),
-    ...(hist?.notes?.map((n: any) => ({ date: n.created_at, title: `Note ${n.type_note}${n.titre ? ' — ' + n.titre : ''}${auteurLabel(n.auteur_prenom, n.auteur_nom)}`, detail: n.contenu, icon: 'bi-journal-text', color: '#525252' })) || []),
-    ...(hist?.allergies?.map((a: any) => ({ date: a.created_at, title: `Allergie — ${a.allergene}`, detail: `${a.severite || 'non spécifié'}${a.reaction ? ' • ' + a.reaction : ''}`, icon: 'bi-exclamation-triangle', color: '#f1c21b' })) || []),
-    ...(hist?.pathologies?.map((p: any) => ({ date: p.created_at, title: `Pathologie — ${p.nom}`, detail: `${p.statut}${p.code_cim ? ' • CIM ' + p.code_cim : ''}`, icon: 'bi-heart-pulse', color: '#da1e28' })) || []),
-    ...(hist?.prescriptions?.map((p: any) => ({ date: p.created_at, title: `Prescription — ${p.medicament}${medecinLabel(p.medecin_prenom, p.medecin_nom)}`, detail: [p.dosage, p.frequence, p.duree].filter(Boolean).join(' • '), icon: 'bi-capsule', color: '#1192e8' })) || []),
-    ...(hist?.ordonnances?.map((o: any) => ({ date: o.created_at, title: `Ordonnance${medecinLabel(o.medecin_prenom, o.medecin_nom)}`, detail: o.notes || o.statut, icon: 'bi-receipt', color: '#0043ce' })) || []),
-    ...(hist?.vaccinations?.map((v: any) => ({ date: v.date_vaccination, title: `Vaccination — ${v.vaccin}`, detail: `${v.dose || ''}${v.date_rappel ? ' • Rappel ' + new Date(v.date_rappel).toLocaleDateString(intlLocale()) : ''}`, icon: 'bi-shield-plus', color: '#198038' })) || []),
-    ...(hist?.alertes?.map((a: any) => ({ date: a.created_at, title: `Alerte ${a.severite} — ${a.type_alerte || 'générale'}${auteurLabel(a.created_prenom, a.created_nom)}`, detail: a.message, icon: 'bi-bell-fill', color: '#fa4d56' })) || []),
-    ...(hist?.rendez_vous?.map((r: any) => ({ date: r.date_rdv, title: `Rendez-vous${r.service_nom ? ' — ' + r.service_nom : ''}${medecinLabel(r.medecin_prenom, r.medecin_nom)}`, detail: `${r.statut}${r.motif ? ' • ' + r.motif : ''}`, icon: 'bi-calendar-event', color: '#0f62fe' })) || []),
-    ...(hist?.vitaux?.map((v: any) => ({ date: v.date_mesure, title: 'Signes vitaux', detail: [v.temperature && `T° ${v.temperature}`, (v.tension_systolique && v.tension_diastolique) && `TA ${v.tension_systolique}/${v.tension_diastolique}`, v.pouls && `P ${v.pouls}`, v.poids && `${v.poids}kg`, v.glycemie && `Glyc ${v.glycemie}`].filter(Boolean).join(' • '), icon: 'bi-activity', color: '#8a3ffc' })) || []),
+    ...(hist?.consultations?.map((c: any) => ({ date: c.date_consultation, title: `${t('parcours.step.consultation')}${c.service_nom ? ' — ' + c.service_nom : ''}${medecinLabel(c.medecin_prenom, c.medecin_nom)}`, detail: c.diagnostic || c.motif || '', icon: 'bi-clipboard-pulse', color: '#0f62fe' })) || []),
+    ...(hist?.examens?.map((e: any) => ({ date: e.date_examen, title: `${t('pd.test')} — ${e.type_examen}`, detail: e.resultat || t('queue.status.en_attente'), icon: 'bi-eyedropper', color: '#8a3ffc' })) || []),
+    ...(hist?.recettes?.map((r: any) => ({ date: r.date_recette, title: `${t('pd.payment')} — ${r.type_acte}`, detail: `${fmt(r.montant)}${r.mode_paiement ? ' • ' + r.mode_paiement : ''}`, icon: 'bi-cash', color: '#198038' })) || []),
+    ...(hist?.notes?.map((n: any) => ({ date: n.created_at, title: `${t('pd.note')} ${tv('note.type', n.type_note)}${n.titre ? ' — ' + n.titre : ''}${auteurLabel(n.auteur_prenom, n.auteur_nom)}`, detail: n.contenu, icon: 'bi-journal-text', color: '#525252' })) || []),
+    ...(hist?.allergies?.map((a: any) => ({ date: a.created_at, title: `${t('pd.allergy')} — ${a.allergene}`, detail: `${a.severite ? tv('allergy.severity', a.severite) : t('common.not_specified')}${a.reaction ? ' • ' + a.reaction : ''}`, icon: 'bi-exclamation-triangle', color: '#f1c21b' })) || []),
+    ...(hist?.pathologies?.map((p: any) => ({ date: p.created_at, title: `${t('pd.condition')} — ${p.nom}`, detail: `${tv('condition.status', p.statut)}${p.code_cim ? ` • ${t('pd.icd_code')} ${p.code_cim}` : ''}`, icon: 'bi-heart-pulse', color: '#da1e28' })) || []),
+    ...(hist?.prescriptions?.map((p: any) => ({ date: p.created_at, title: `${t('pd.prescription')} — ${p.medicament}${medecinLabel(p.medecin_prenom, p.medecin_nom)}`, detail: [p.dosage, p.frequence, p.duree].filter(Boolean).join(' • '), icon: 'bi-capsule', color: '#1192e8' })) || []),
+    ...(hist?.ordonnances?.map((o: any) => ({ date: o.created_at, title: `${t('pd.ordonnance')}${medecinLabel(o.medecin_prenom, o.medecin_nom)}`, detail: o.notes || o.statut, icon: 'bi-receipt', color: '#0043ce' })) || []),
+    ...(hist?.vaccinations?.map((v: any) => ({ date: v.date_vaccination, title: `${t('pd.vaccination')} — ${v.vaccin}`, detail: `${v.dose || ''}${v.date_rappel ? ` • ${t('pd.booster')} ` + new Date(v.date_rappel).toLocaleDateString(intlLocale()) : ''}`, icon: 'bi-shield-plus', color: '#198038' })) || []),
+    ...(hist?.alertes?.map((a: any) => ({ date: a.created_at, title: `${t('pd.alert')} ${tv('alert.severity', a.severite)} — ${a.type_alerte ? tv('alert.type', a.type_alerte) : t('note.type.general')}${auteurLabel(a.created_prenom, a.created_nom)}`, detail: a.message, icon: 'bi-bell-fill', color: '#fa4d56' })) || []),
+    ...(hist?.rendez_vous?.map((r: any) => ({ date: r.date_rdv, title: `${t('pd.appointment')}${r.service_nom ? ' — ' + r.service_nom : ''}${medecinLabel(r.medecin_prenom, r.medecin_nom)}`, detail: `${tv('appointment.status', r.statut)}${r.motif ? ' • ' + r.motif : ''}`, icon: 'bi-calendar-event', color: '#0f62fe' })) || []),
+    ...(hist?.vitaux?.map((v: any) => ({ date: v.date_mesure, title: t('pd.tab.vitaux'), detail: [v.temperature && `T° ${v.temperature}`, (v.tension_systolique && v.tension_diastolique) && `TA ${v.tension_systolique}/${v.tension_diastolique}`, v.pouls && `${t('vitals.pulse')} ${v.pouls}`, v.poids && `${v.poids}kg`, v.glycemie && `${t('vitals.glucose')} ${v.glycemie}`].filter(Boolean).join(' • '), icon: 'bi-activity', color: '#8a3ffc' })) || []),
     ...(hist?.hospitalisations?.flatMap((h: any) => {
-      const out: Array<any> = [{ date: h.date_admission, title: `Admission${h.service_nom ? ' — ' + h.service_nom : ''}${medecinLabel(h.medecin_prenom, h.medecin_nom)}`, detail: h.motif || '', icon: 'bi-hospital', color: '#0f62fe' }];
-      if (h.date_sortie) out.push({ date: h.date_sortie, title: 'Sortie d\'hospitalisation', detail: '', icon: 'bi-box-arrow-right', color: '#198038' });
+      const out: Array<any> = [{ date: h.date_admission, title: `${t('pd.admission')}${h.service_nom ? ' — ' + h.service_nom : ''}${medecinLabel(h.medecin_prenom, h.medecin_nom)}`, detail: h.motif || '', icon: 'bi-hospital', color: '#0f62fe' }];
+      if (h.date_sortie) out.push({ date: h.date_sortie, title: t('pd.discharge'), detail: '', icon: 'bi-box-arrow-right', color: '#198038' });
       return out;
     }) || []),
-    ...(hist?.visites?.map((v: any) => ({ date: v.date_debut, title: `Visite ${v.type_visite}${v.service_nom ? ' — ' + v.service_nom : ''}`, detail: v.statut, icon: 'bi-door-open', color: '#525252' })) || []),
-    ...(hist?.documents?.map((d: any) => ({ date: d.created_at, title: `Document — ${d.type_document || 'fichier'}`, detail: d.description || '', icon: 'bi-file-earmark', color: '#525252' })) || []),
+    ...(hist?.visites?.map((v: any) => ({ date: v.date_debut, title: `${t('pd.visit')} ${v.type_visite}${v.service_nom ? ' — ' + v.service_nom : ''}`, detail: v.statut, icon: 'bi-door-open', color: '#525252' })) || []),
+    ...(hist?.documents?.map((d: any) => ({ date: d.created_at, title: `${t('pd.document')} — ${d.type_document || t('pd.file')}`, detail: d.description || '', icon: 'bi-file-earmark', color: '#525252' })) || []),
   ]
     .filter(e => e.date) // skip rows with no usable timestamp
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -654,7 +662,7 @@ function TimelineTab({ hist, fmt }: any) {
           </div>
         </div>
       ))}
-      {!timeline.length && <div className="table-empty">Aucune activité</div>}
+      {!timeline.length && <div className="table-empty">{t('pd.no_activity')}</div>}
     </div>
   );
 }
@@ -690,14 +698,14 @@ function FormulairesTab({ patientId }: { patientId: number }) {
     load();
   };
 
-  if (loading) return <div className="text-muted text-sm">Chargement…</div>;
+  if (loading) return <div className="text-muted text-sm">{t('common.loading')}</div>;
 
   return (
     <div>
       <div className="d-flex justify-between align-center mb-2">
-        <h3 className="pd-tab-title">Formulaires</h3>
+        <h3 className="pd-tab-title">{t('pd.tab.formulaires')}</h3>
         <select className="form-select" style={{ maxWidth: '280px' }} value={selectedFormId ?? ''} onChange={e => setSelectedFormId(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">— Remplir un formulaire —</option>
+          <option value="">— {t('pd.fill_form')} —</option>
           {forms.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}
         </select>
       </div>
@@ -706,23 +714,23 @@ function FormulairesTab({ patientId }: { patientId: number }) {
         <div className="tile mb-2 tile-roomy">
           <h4 className="pd-form-title mb-1">{selectedForm.nom}</h4>
           {selectedForm.description && <p className="text-muted mb-2 text-sm">{selectedForm.description}</p>}
-          <FormRenderer schema={selectedForm.schema} onSubmit={handleSubmit} onCancel={() => setSelectedFormId(null)} submitLabel="Enregistrer la réponse" />
+          <FormRenderer schema={selectedForm.schema} onSubmit={handleSubmit} onCancel={() => setSelectedFormId(null)} submitLabel={t('pd.save_response')} />
         </div>
       )}
 
-      <h4 className="pd-form-title mb-2">Réponses précédentes</h4>
+      <h4 className="pd-form-title mb-2">{t('pd.previous_responses')}</h4>
       {reponses.length === 0 ? (
-        <div className="table-empty">Aucune réponse enregistrée</div>
+        <div className="table-empty">{t('pd.no_response')}</div>
       ) : (
         <table className="data-table">
-          <thead><tr><th>Date</th><th>Formulaire</th><th>Rempli par</th><th></th></tr></thead>
+          <thead><tr><th>{t('common.date')}</th><th>{t('pd.form')}</th><th>{t('pd.filled_by')}</th><th></th></tr></thead>
           <tbody>
             {reponses.map(r => (
               <tr key={r.id}>
                 <td>{new Date(r.createdAt).toLocaleString(intlLocale())}</td>
                 <td>{r.formulaire_nom ?? '—'}</td>
                 <td>{r.rempli_par_prenom ?? ''} {r.rempli_par_nom ?? ''}</td>
-                <td><button className="btn-ghost btn-sm" onClick={() => setViewing(r)}><i className="bi bi-eye"></i> Voir</button></td>
+                <td><button className="btn-ghost btn-sm" onClick={() => setViewing(r)}><i className="bi bi-eye"></i> {t('common.view')}</button></td>
               </tr>
             ))}
           </tbody>
@@ -732,7 +740,7 @@ function FormulairesTab({ patientId }: { patientId: number }) {
       {viewing && (
         <div className="modal-overlay" onClick={() => setViewing(null)}>
           <div className="modal-container" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px' }}>
-            <div className="modal-header"><h3>{viewing.formulaire_nom ?? 'Réponse'}</h3><button className="btn-icon" onClick={() => setViewing(null)}><i className="bi bi-x-lg"></i></button></div>
+            <div className="modal-header"><h3>{viewing.formulaire_nom ?? t('pd.response')}</h3><button className="btn-icon" onClick={() => setViewing(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
             <div className="modal-body">
               <p className="text-muted text-xs mb-3">
                 {new Date(viewing.createdAt).toLocaleString(intlLocale())} — {viewing.rempli_par_prenom ?? ''} {viewing.rempli_par_nom ?? ''}
@@ -755,6 +763,6 @@ function FormulairesTab({ patientId }: { patientId: number }) {
 
 function formatValue(v: unknown): string {
   if (v === undefined || v === null || v === '') return '—';
-  if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
+  if (typeof v === 'boolean') return v ? t('common.yes') : t('common.no');
   return String(v);
 }
