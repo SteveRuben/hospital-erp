@@ -488,6 +488,28 @@ body {
 .mt-1 { margin-top: 0.5rem; }
 .mt-2 { margin-top: 1rem; }
 .p-0 { padding: 0; }
+/* Note: Bootstrap (loaded first, main.tsx) defines the mt-N, mb-N, p-N, gap-N, d-*, w-100,
+   flex-wrap and text-center utilities with !important, so its values win over same-named
+   rules here. Use Bootstrap's spacing utilities; only what Bootstrap lacks
+   is defined below. */
+.text-xs { font-size: var(--text-xs); }
+.text-sm { font-size: var(--text-sm); }
+.text-md { font-size: var(--text-md); }
+.text-lg { font-size: var(--text-lg); }
+.text-xl { font-size: var(--text-xl); }
+
+/* Status badge (components/StatusBadge.tsx). */
+.status-badge {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  padding: 2px var(--space-2); border-radius: var(--radius-lg);
+  font-size: var(--text-xs); font-weight: 600; line-height: 1.4;
+  white-space: nowrap;
+}
+.status-urgent { background: var(--status-urgent-bg); color: var(--status-urgent-fg); }
+.status-waiting { background: var(--status-waiting-bg); color: var(--status-waiting-fg); }
+.status-progress { background: var(--status-progress-bg); color: var(--status-progress-fg); }
+.status-done { background: var(--status-done-bg); color: var(--status-done-fg); }
+.status-cancelled { background: var(--status-cancelled-bg); color: var(--status-cancelled-fg); }
 
 .loading { display: flex; align-items: center; justify-content: center; padding: 3rem; }
 .spinner {

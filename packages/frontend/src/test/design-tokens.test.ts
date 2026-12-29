@@ -99,6 +99,17 @@ describe('design tokens', () => {
     expect(CSS).not.toMatch(/@import\s+url\(['"]?https?:\/\//);
   });
 
+  it.each(['xs', 'sm', 'md', 'lg', 'xl'])('utility .text-%s uses the type-scale token', (size) => {
+    expect(CSS).toMatch(new RegExp(`\\.text-${size}\\s*\\{[^}]*font-size:\\s*var\\(--text-${size}\\)`));
+  });
+
+  it.each(STATUSES)('class .status-%s uses its status token pair', (s) => {
+    const rule = CSS.match(new RegExp(`\\.status-${s}\\s*\\{([^}]*)\\}`));
+    expect(rule, `.status-${s} defined`).toBeTruthy();
+    expect(rule![1]).toContain(`var(--status-${s}-bg)`);
+    expect(rule![1]).toContain(`var(--status-${s}-fg)`);
+  });
+
   it('defines the shared scale tokens', () => {
     const v = rootVars();
     for (const t of ['--radius-sm', '--radius-md', '--radius-lg', '--elev-1', '--elev-2',
