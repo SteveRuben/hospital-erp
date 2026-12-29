@@ -48,6 +48,7 @@ jest.unstable_mockModule('../services/session.js', () => ({
   blacklistToken: mockBlacklistToken,
   invalidateUserSessions: mockInvalidateUserSessions,
   getSessionTimeoutMs: jest.fn<() => Promise<number>>().mockResolvedValue(30 * 60 * 1000),
+  getSessionStoreStatus: () => ({ store: 'memory', redisConfigured: false, degraded: false, lastError: null }),
   invalidateSessionTimeoutCache: jest.fn<() => void>(),
   default: {
     isTokenBlacklisted: mockIsTokenBlacklisted,

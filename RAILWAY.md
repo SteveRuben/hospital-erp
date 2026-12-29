@@ -50,7 +50,7 @@ Optional but recommended:
 
 | Variable | Value | Why |
 |----------|-------|-----|
-| `REDIS_URL` | `redis://...` | Without it, session blacklist is single-instance only |
+| `REDIS_URL` | `redis://default:<pass>@redis.railway.internal:6379` (Railway Redis service, private URL) | Without it, token revocations (logout) and inactivity tracking are lost on every restart. If Redis goes down the app falls back to in-memory automatically; `/api/health` then reports `"sessionStore":"degraded"` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` | your SMTP provider | Email notifications (RDV reminders, lab results) — falls back to console log |
 | `SMS_PROVIDER` / `SMS_API_KEY` / `SMS_API_URL` / `SMS_SENDER_ID` | your SMS provider | SMS notifications — falls back to console log |
 

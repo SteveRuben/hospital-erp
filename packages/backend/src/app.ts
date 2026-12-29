@@ -14,6 +14,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { enforceHttps, sanitizeInput, globalRateLimit, authRateLimit, validateContentType, errorHandler } from './middleware/security.js';
 import { runWithRequestContext } from './services/request-context.js';
+import { httpMetrics } from './middleware/http-metrics.js';
+import { getSessionStoreStatus } from './services/session.js';
+import { prisma } from './config/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -80,6 +83,9 @@ app.set('trust proxy', 1);
 app.use((req, res, next) => {
   runWithRequestContext({ ip: req.ip, method: req.method, route: req.originalUrl }, next);
 });
+
+// Monitoring: 5xx / slow-request logging + rolling counters (Bet A).
+app.use(httpMetrics);
 
 // OWASP A05 - CORS (must be BEFORE helmet)
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',').map(s => s.trim());
@@ -206,8 +212,37 @@ app.use('/api/parcours', parcoursRoutes);
 // Serve uploaded files
 app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
 
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+// Health check for Railway's deploy healthcheck and external uptime
+// monitors. Public and unauthenticated, so it only reports coarse state:
+// 200 when the database answers, 503 otherwise. A degraded session store
+// (Redis configured but unreachable) is reported but stays 200, because
+// requests keep working on the in-memory fallback.
+const HEALTH_DB_TIMEOUT_MS = 2000;
+app.get('/api/health', async (_req, res) => {
+  let database: 'ok' | 'down' = 'ok';
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      prisma.$queryRaw`SELECT 1`,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), HEALTH_DB_TIMEOUT_MS);
+      }),
+    ]);
+  } catch {
+    database = 'down';
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  const sessions = getSessionStoreStatus();
+  const healthy = database === 'ok';
+  res.status(healthy ? 200 : 503).json({
+    status: healthy ? (sessions.degraded ? 'degraded' : 'ok') : 'down',
+    database,
+    sessionStore: sessions.degraded ? 'degraded' : sessions.store,
+    uptimeSeconds: Math.round(process.uptime()),
+    version: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || null,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // Serve frontend static files in production

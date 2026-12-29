@@ -2,10 +2,22 @@ import { Router, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { isEncryptionEnabled } from '../services/encryption.js';
-import { getSessionTimeoutMs } from '../services/session.js';
+import { getSessionTimeoutMs, getSessionStoreStatus } from '../services/session.js';
 import { verifyAuditChain } from '../services/audit-verify.js';
+import { getHttpMetrics } from '../middleware/http-metrics.js';
 
 const router = Router();
+
+// Production monitoring (Bet A) — admin only. Request / 5xx counters for the
+// last hour and 24 h, top failing routes, process uptime (a recent
+// processStartedAt means an unplanned restart) and session-store state.
+router.get('/metrics', authenticate, authorize('admin'), (_req: AuthRequest, res: Response): void => {
+  res.json({
+    http: getHttpMetrics(),
+    sessionStore: getSessionStoreStatus(),
+    memory: { rssMb: Math.round(process.memoryUsage().rss / 1024 / 1024) },
+  });
+});
 
 // Security posture dashboard — admin only
 router.get('/posture', authenticate, authorize('admin'), async (_req: AuthRequest, res: Response): Promise<void> => {
@@ -71,6 +83,8 @@ router.get('/posture', authenticate, authorize('admin'), async (_req: AuthReques
       },
       sessions: {
         redisConfigured: !!process.env.REDIS_URL,
+        store: getSessionStoreStatus().store,
+        degraded: getSessionStoreStatus().degraded,
         activeSessions,
         timeoutMinutes: Math.floor((await getSessionTimeoutMs()) / 60_000),
       },
