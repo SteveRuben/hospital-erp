@@ -821,7 +821,10 @@ export const initDB = async (): Promise<void> => {
       ['RESULTAT_NEG', 'Négatif', 'text', 'reponse', null, null, null],
     ];
     for (const [code, nom, datatype, classe, unite, vmin, vmax] of starterConcepts) {
-      await client.query('INSERT INTO concepts (code, nom, datatype, classe, unite, valeur_min, valeur_max) SELECT $1::varchar,$2::varchar,$3::varchar,$4::varchar,$5::varchar,$6::decimal,$7::decimal WHERE NOT EXISTS (SELECT 1 FROM concepts WHERE code = $1::varchar)', [code, nom, datatype, classe, unite, vmin, vmax]);
+      // VALUES (not SELECT) so each parameter takes its target column's type:
+      // datatype/classe are VARCHAR on init.ts-built DBs and Prisma enums on
+      // migration-built DBs — an explicit ::varchar cast breaks the latter.
+      await client.query('INSERT INTO concepts (code, nom, datatype, classe, unite, valeur_min, valeur_max) VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (code) DO NOTHING', [code, nom, datatype, classe, unite, vmin, vmax]);
     }
 
     // Seed a baseline set of ICD-10 (CIM-10) diagnostic concepts so the
@@ -868,8 +871,8 @@ export const initDB = async (): Promise<void> => {
       // Upsert the concept by its code; idempotent.
       await client.query(
         `INSERT INTO concepts (code, nom, datatype, classe)
-         SELECT $1::varchar, $2::varchar, 'coded'::varchar, 'diagnostic'::varchar
-         WHERE NOT EXISTS (SELECT 1 FROM concepts WHERE code = $1::varchar)`,
+         VALUES ($1, $2, 'coded', 'diagnostic')
+         ON CONFLICT (code) DO NOTHING`,
         [`ICD10-${code}`, nom],
       );
       // Attach the ICD-10 mapping (idempotent thanks to the unique constraint).

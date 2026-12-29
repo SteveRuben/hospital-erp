@@ -17,7 +17,10 @@ ALTER TABLE consultations ADD COLUMN IF NOT EXISTS reference VARCHAR(20);
 DO $$
 BEGIN
   IF NOT EXISTS (
+    -- Baseline-built DBs carry this as a unique INDEX (not a constraint);
+    -- init.ts-built DBs as a constraint. Either one means "already there".
     SELECT 1 FROM pg_constraint WHERE conname = 'consultations_reference_key'
+    UNION ALL SELECT 1 FROM pg_class WHERE relname = 'consultations_reference_key'
   ) THEN
     ALTER TABLE consultations ADD CONSTRAINT consultations_reference_key UNIQUE (reference);
   END IF;
@@ -27,7 +30,10 @@ ALTER TABLE examens ADD COLUMN IF NOT EXISTS reference VARCHAR(20);
 DO $$
 BEGIN
   IF NOT EXISTS (
+    -- Baseline-built DBs carry this as a unique INDEX (not a constraint);
+    -- init.ts-built DBs as a constraint. Either one means "already there".
     SELECT 1 FROM pg_constraint WHERE conname = 'examens_reference_key'
+    UNION ALL SELECT 1 FROM pg_class WHERE relname = 'examens_reference_key'
   ) THEN
     ALTER TABLE examens ADD CONSTRAINT examens_reference_key UNIQUE (reference);
   END IF;
