@@ -83,6 +83,22 @@ describe('design tokens', () => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('loads no font from Google', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
+    for (const src of [CSS, html]) {
+      expect(src).not.toMatch(/fonts\.googleapis\.com|fonts\.gstatic\.com/);
+    }
+  });
+
+  it('loads no stylesheet or icon font from a CDN', () => {
+    const html = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
+    // Any attribute order: <link rel=stylesheet href=https://…> or <link href=https://… rel=stylesheet>
+    const links = html.match(/<link\b[^>]*>/g) ?? [];
+    const remoteStylesheets = links.filter((l) => /rel=["']stylesheet["']/.test(l) && /href=["']https?:\/\//.test(l));
+    expect(remoteStylesheets).toEqual([]);
+    expect(CSS).not.toMatch(/@import\s+url\(['"]?https?:\/\//);
+  });
+
   it('defines the shared scale tokens', () => {
     const v = rootVars();
     for (const t of ['--radius-sm', '--radius-md', '--radius-lg', '--elev-1', '--elev-2',

@@ -117,8 +117,9 @@ app.use(helmet({
       scriptSrc: ["'self'"],
       // 'unsafe-inline' stays on styles because React + Bootstrap rely heavily
       // on style attributes; CSS injection is not a JWT-exfiltration vector.
-      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
-      fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net"],
+      // Fonts, icons and Bootstrap are bundled (UI refresh 2026-12): no CDN origin.
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      fontSrc: ["'self'"],
       imgSrc: ["'self'", "data:", "blob:"],
       // 'self' covers same-origin ws/wss upgrades (Socket.IO on Railway serves
       // the frontend itself); wss: explicitly allows cross-origin realtime if
