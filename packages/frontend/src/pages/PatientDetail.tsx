@@ -82,7 +82,7 @@ export default function PatientDetail() {
       {activeAlertes.length > 0 && activeAlertes.map((a: any) => (
         <div key={a.id} className={`notification notification-${a.severite === 'critical' ? 'error' : a.severite === 'danger' ? 'error' : a.severite} mb-1`}>
           <i className="bi bi-exclamation-triangle"></i><span>{a.message}</span>
-          <button className="btn-ghost btn-sm" style={{marginLeft:'auto'}} onClick={async () => { await toggleAlerte(a.id); loadAll(); }}>Masquer</button>
+          <button className="btn-ghost btn-sm ms-auto" onClick={async () => { await toggleAlerte(a.id); loadAll(); }}>Masquer</button>
         </div>
       ))}
 
@@ -161,7 +161,7 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
   return (
     <div className="grid-2">
       <div className="tile">
-        <h4 style={{marginBottom:'1rem',fontSize:'0.875rem',fontWeight:600}}>Informations</h4>
+        <h4 className="pd-section-title mb-3">Informations</h4>
         <div className="grid-2">
           <div><span className="form-label">Date naissance</span><p>{dob ? new Date(dob).toLocaleDateString('fr-FR') : '-'}</p></div>
           <div><span className="form-label">Adresse</span><p>{patient.adresse || '-'}</p></div>
@@ -183,7 +183,7 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
       </div>
       <AttributionTile patientId={patient.id} attributions={attributions} medecins={medecins} user={user} onRefresh={onRefresh} />
       <div className="tile">
-        <h4 style={{marginBottom:'1rem',fontSize:'0.875rem',fontWeight:600}}>Derniers signes vitaux</h4>
+        <h4 className="pd-section-title mb-3">Derniers signes vitaux</h4>
         {lastVitaux ? (
           <div className="grid-3">
             {lastVitaux.temperature && <div><span className="form-label">Température</span><p>{lastVitaux.temperature}°C</p></div>}
@@ -196,13 +196,13 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
         ) : <p className="text-muted">Aucune mesure</p>}
       </div>
       <div className="tile">
-        <h4 style={{marginBottom:'0.5rem',fontSize:'0.875rem',fontWeight:600}}>Allergies actives</h4>
-        {allergies.filter((a:any)=>a.active).map((a:any) => <span key={a.id} className={`tag ${a.severite==='severe'||a.severite==='fatale'?'tag-red':'tag-orange'}`} style={{marginRight:'0.25rem'}}>{a.allergene}</span>)}
+        <h4 className="pd-section-title mb-2">Allergies actives</h4>
+        {allergies.filter((a:any)=>a.active).map((a:any) => <span key={a.id} className={`tag ${a.severite==='severe'||a.severite==='fatale'?'tag-red':'tag-orange'} me-1`}>{a.allergene}</span>)}
         {!allergies.filter((a:any)=>a.active).length && <p className="text-muted">Aucune</p>}
       </div>
       <div className="tile">
-        <h4 style={{marginBottom:'0.5rem',fontSize:'0.875rem',fontWeight:600}}>Pathologies actives</h4>
-        {pathologies.filter((p:any)=>p.statut==='active').map((p:any) => <span key={p.id} className="tag tag-purple" style={{marginRight:'0.25rem'}}>{p.nom}</span>)}
+        <h4 className="pd-section-title mb-2">Pathologies actives</h4>
+        {pathologies.filter((p:any)=>p.statut==='active').map((p:any) => <span key={p.id} className="tag tag-purple me-1">{p.nom}</span>)}
         {!pathologies.filter((p:any)=>p.statut==='active').length && <p className="text-muted">Aucune</p>}
       </div>
     </div>
@@ -241,60 +241,60 @@ function AttributionTile({ patientId, attributions, medecins, user, onRefresh }:
 
   return (
     <div className="tile">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-        <h4 style={{ fontSize: '0.875rem', fontWeight: 600 }}>Médecin titulaire</h4>
+      <div className="d-flex justify-between align-center mb-2">
+        <h4 className="pd-section-title">Médecin titulaire</h4>
         {canCreate && !adding && (
           <button className="btn-ghost btn-sm" onClick={() => setAdding(true)}><i className="bi bi-plus"></i> Assigner</button>
         )}
       </div>
       {actifs.length === 0 && proposes.length === 0 && !adding && (
-        <p className="text-muted" style={{ fontSize: '0.75rem' }}>Aucun médecin titulaire</p>
+        <p className="text-muted text-xs">Aucun médecin titulaire</p>
       )}
       {actifs.map(a => (
-        <div key={a.id} style={{ padding: '0.5rem', background: 'var(--cds-ui-01)', borderRadius: '4px', marginBottom: '0.375rem', fontSize: '0.8125rem' }}>
+        <div className="pd-card" key={a.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <strong>Dr. {a.medecin_prenom} {a.medecin_nom}</strong>
-              {a.medecin_specialite && <span className="text-muted" style={{ marginLeft: '0.375rem', fontSize: '0.6875rem' }}>{a.medecin_specialite}</span>}
-              <span className="tag tag-green" style={{ marginLeft: '0.5rem', fontSize: '0.625rem' }}>actif</span>
+              {a.medecin_specialite && <span className="text-muted ms-1 text-xs">{a.medecin_specialite}</span>}
+              <span className="tag tag-green ms-2">actif</span>
             </div>
             {(user?.role === 'admin' || user?.role === 'reception' || (user?.role === 'medecin' && a.medecin_user_id === user.id)) && (
               <button className="btn-ghost btn-sm" onClick={() => handleCloture(a.id)} title="Clôturer"><i className="bi bi-x-circle text-danger"></i></button>
             )}
           </div>
           {a.created_by_nom && (
-            <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.125rem' }}>
+            <div className="text-muted text-xs mt-1">
               assigné par {a.created_by_prenom} {a.created_by_nom} ({a.created_by_role})
             </div>
           )}
         </div>
       ))}
       {proposes.map(a => (
-        <div key={a.id} style={{ padding: '0.5rem', background: 'var(--cds-ui-01)', borderRadius: '4px', marginBottom: '0.375rem', fontSize: '0.8125rem', border: '1px dashed var(--cds-support-warning)' }}>
+        <div className="pd-card pd-card-proposed" key={a.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
               <strong>Dr. {a.medecin_prenom} {a.medecin_nom}</strong>
-              <span className="tag tag-orange" style={{ marginLeft: '0.5rem', fontSize: '0.625rem' }}>proposé</span>
+              <span className="tag tag-orange ms-2">proposé</span>
             </div>
             {user?.role === 'medecin' && a.medecin_user_id === user.id && (
               <button className="btn-primary btn-sm" onClick={() => handleValidate(a.id)}>Valider</button>
             )}
           </div>
           {a.created_by_nom && (
-            <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.125rem' }}>
+            <div className="text-muted text-xs mt-1">
               proposé par {a.created_by_prenom} {a.created_by_nom} ({a.created_by_role})
             </div>
           )}
         </div>
       ))}
       {adding && canCreate && (
-        <div style={{ padding: '0.5rem', background: 'var(--cds-ui-01)', borderRadius: '4px', marginTop: '0.375rem' }}>
-          <select className="form-select" value={medecinId} onChange={e => setMedecinId(e.target.value)} style={{ marginBottom: '0.375rem' }}>
+        <div className="pd-card pd-card-form">
+          <select className="form-select mb-1" value={medecinId} onChange={e => setMedecinId(e.target.value)}>
             <option value="">Choisir un médecin…</option>
             {medecins.map(m => <option key={m.id} value={m.id}>Dr. {m.prenom} {m.nom}{m.specialite ? ` — ${m.specialite}` : ''}</option>)}
           </select>
           {canPropose && (
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.6875rem', marginBottom: '0.375rem' }}>
+            <label className="d-flex align-center gap-1 text-xs mb-1">
               <input type="checkbox" checked={propose} onChange={e => setPropose(e.target.checked)} />
               <span className="text-muted">Demander la validation du médecin</span>
             </label>
@@ -306,13 +306,13 @@ function AttributionTile({ patientId, attributions, medecins, user, onRefresh }:
         </div>
       )}
       {cloturees.length > 0 && (
-        <details style={{ marginTop: '0.5rem' }}>
-          <summary className="text-muted" style={{ fontSize: '0.6875rem', cursor: 'pointer' }}>Historique ({cloturees.length})</summary>
+        <details className="mt-2">
+          <summary className="text-muted text-xs pd-summary">Historique ({cloturees.length})</summary>
           {cloturees.map(a => (
-            <div key={a.id} style={{ padding: '0.375rem 0.5rem', fontSize: '0.75rem', color: 'var(--cds-text-secondary)' }}>
+            <div className="pd-history-item" key={a.id}>
               Dr. {a.medecin_prenom} {a.medecin_nom}
               <span className="text-muted"> — clôturée {a.date_cloture ? new Date(a.date_cloture).toLocaleDateString('fr-FR') : ''}</span>
-              {a.motif_cloture && <div className="text-muted" style={{ fontSize: '0.6875rem' }}>{a.motif_cloture}</div>}
+              {a.motif_cloture && <div className="text-muted text-xs">{a.motif_cloture}</div>}
             </div>
           ))}
         </details>
@@ -326,7 +326,7 @@ function VitauxTab({ data, patientId, medecins, onRefresh, showModal, setShowMod
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createVitaux(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Signes vitaux</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vitaux')}><i className="bi bi-plus"></i> Mesure</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Signes vitaux</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vitaux')}><i className="bi bi-plus"></i> Mesure</button></div>
       <table className="data-table"><thead><tr><th>Date</th><th>T°</th><th>TA</th><th>Pouls</th><th>SpO2</th><th>Poids</th><th>Taille</th></tr></thead>
         <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_mesure).toLocaleString('fr-FR')}</td><td>{v.temperature ? `${v.temperature}°C` : '-'}</td><td>{v.tension_systolique ? `${v.tension_systolique}/${v.tension_diastolique}` : '-'}</td><td>{v.pouls || '-'}</td><td>{v.saturation_o2 ? `${v.saturation_o2}%` : '-'}</td><td>{v.poids ? `${v.poids}kg` : '-'}</td><td>{v.taille ? `${v.taille}cm` : '-'}</td></tr>)}
         {!data.length && <tr><td colSpan={7} className="table-empty">Aucune mesure</td></tr>}</tbody>
@@ -356,7 +356,7 @@ function AllergiesTab({ data, patientId, onRefresh, showModal, setShowModal }: a
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createAllergie(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Allergies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('allergie')}><i className="bi bi-plus"></i> Allergie</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Allergies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('allergie')}><i className="bi bi-plus"></i> Allergie</button></div>
       <table className="data-table"><thead><tr><th>Allergène</th><th>Type</th><th>Sévérité</th><th>Réaction</th><th>Statut</th></tr></thead>
         <tbody>{data.map((a:any) => <tr key={a.id}><td>{a.allergene}</td><td><span className="tag tag-blue">{a.type_allergie}</span></td><td><span className={`tag ${a.severite==='severe'||a.severite==='fatale'?'tag-red':a.severite==='moderee'?'tag-orange':'tag-yellow'}`}>{a.severite}</span></td><td>{a.reaction||'-'}</td><td>{a.active ? <span className="tag tag-red">Active</span> : <span className="tag tag-gray">Inactive</span>}</td></tr>)}
         {!data.length && <tr><td colSpan={5} className="table-empty">Aucune allergie</td></tr>}</tbody>
@@ -383,7 +383,7 @@ function PathologiesTab({ data, patientId, onRefresh, showModal, setShowModal }:
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createPathologie(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Pathologies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('pathologie')}><i className="bi bi-plus"></i> Pathologie</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Pathologies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('pathologie')}><i className="bi bi-plus"></i> Pathologie</button></div>
       <table className="data-table"><thead><tr><th>Nom</th><th>Code CIM</th><th>Statut</th><th>Début</th><th>Notes</th></tr></thead>
         <tbody>{data.map((p:any) => <tr key={p.id}><td>{p.nom}</td><td>{p.code_cim||'-'}</td><td><span className={`tag ${p.statut==='active'?'tag-red':p.statut==='resolue'?'tag-green':'tag-gray'}`}>{p.statut}</span></td><td>{p.date_debut ? new Date(p.date_debut).toLocaleDateString('fr-FR') : '-'}</td><td>{p.notes||'-'}</td></tr>)}
         {!data.length && <tr><td colSpan={5} className="table-empty">Aucune pathologie</td></tr>}</tbody>
@@ -437,7 +437,7 @@ function PrescriptionsTab({ data, patientId, medecins, onRefresh, showModal, set
   };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Prescriptions</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('prescription')}><i className="bi bi-plus"></i> Prescription</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Prescriptions</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('prescription')}><i className="bi bi-plus"></i> Prescription</button></div>
       <table className="data-table"><thead><tr><th>Médicament</th><th>Dosage</th><th>Fréquence</th><th>Durée</th><th>Voie</th><th>Médecin</th><th>Dispensé</th><th>Statut</th></tr></thead>
         <tbody>{data.map((p:any) => <tr key={p.id}>
           <td className="fw-600">{p.medicament}</td>
@@ -452,7 +452,7 @@ function PrescriptionsTab({ data, patientId, medecins, onRefresh, showModal, set
                 <i className="bi bi-capsule"></i> {p.dispensations_count}× ({p.dispensations_total})
               </span>
             ) : (
-              <span className="text-muted" style={{ fontSize: '0.75rem' }}>—</span>
+              <span className="text-muted text-xs">—</span>
             )}
           </td>
           <td><span className={`tag ${p.statut==='active'?'tag-green':p.statut==='terminee'?'tag-gray':'tag-red'}`}>{p.statut}</span></td>
@@ -468,19 +468,19 @@ function PrescriptionsTab({ data, patientId, medecins, onRefresh, showModal, set
                 <i className="bi bi-exclamation-octagon"></i>
                 <div>
                   <strong>{allergyWarning.fatal ? 'Allergie FATALE documentée — prescription bloquée' : 'Allergie documentée'}</strong>
-                  <ul style={{ margin: '0.25rem 0', paddingLeft: '1.25rem', fontSize: '0.8125rem' }}>
+                  <ul className="pd-list">
                     {allergyWarning.allergies.map((a, i) => (
                       <li key={i}>{a.allergene}{a.severite ? ` (${a.severite})` : ''}{a.reaction ? ` — ${a.reaction}` : ''}</li>
                     ))}
                   </ul>
                   {!allergyWarning.fatal && (
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', marginTop: '0.5rem', fontSize: '0.8125rem' }}>
+                    <label className="d-flex align-center gap-1 mt-2 text-sm">
                       <input type="checkbox" checked={acknowledgedOverride} onChange={e => setAcknowledgedOverride(e.target.checked)} />
                       <span>Je confirme prescrire malgré l'allergie (sera enregistré dans l'audit)</span>
                     </label>
                   )}
                   {allergyWarning.fatal && (
-                    <p className="text-muted" style={{ fontSize: '0.75rem', marginTop: '0.25rem' }}>
+                    <p className="text-muted text-xs mt-1">
                       Pour prescrire ce médicament, retirez d'abord l'allergie du dossier du patient.
                     </p>
                   )}
@@ -515,7 +515,7 @@ function VaccinationsTab({ data, patientId, medecins, onRefresh, showModal, setS
   const handleSubmit = async (e: React.FormEvent) => { e.preventDefault(); await createVaccination(form); setShowModal(null); onRefresh(); };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Vaccinations</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vaccination')}><i className="bi bi-plus"></i> Vaccination</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Vaccinations</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vaccination')}><i className="bi bi-plus"></i> Vaccination</button></div>
       <table className="data-table"><thead><tr><th>Date</th><th>Vaccin</th><th>Dose</th><th>Lot</th><th>Site</th><th>Rappel</th></tr></thead>
         <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_vaccination).toLocaleDateString('fr-FR')}</td><td className="fw-600">{v.vaccin}</td><td>{v.dose||'-'}</td><td>{v.lot||'-'}</td><td>{v.site_injection||'-'}</td><td>{v.date_rappel ? new Date(v.date_rappel).toLocaleDateString('fr-FR') : '-'}</td></tr>)}
         {!data.length && <tr><td colSpan={6} className="table-empty">Aucune vaccination</td></tr>}</tbody>
@@ -547,17 +547,17 @@ function NotesTab({ data, patientId, onRefresh, showModal, setShowModal }: any) 
   const typeColors: Record<string,string> = { general:'tag-gray', clinique:'tag-blue', infirmier:'tag-green', administratif:'tag-purple' };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Notes & Commentaires</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('note')}><i className="bi bi-plus"></i> Note</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Notes & Commentaires</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('note')}><i className="bi bi-plus"></i> Note</button></div>
       {data.map((n:any) => (
         <div key={n.id} className="tile mb-1">
           <div className="d-flex justify-between align-center mb-1">
             <div className="d-flex align-center gap-1"><span className={`tag ${typeColors[n.type_note]||'tag-gray'}`}>{n.type_note}</span><strong>{n.titre || 'Sans titre'}</strong></div>
-            <span className="text-muted" style={{fontSize:'0.75rem'}}>{new Date(n.created_at).toLocaleString('fr-FR')} — {n.auteur_prenom} {n.auteur_nom}</span>
+            <span className="text-muted text-xs">{new Date(n.created_at).toLocaleString('fr-FR')} — {n.auteur_prenom} {n.auteur_nom}</span>
           </div>
-          <p style={{fontSize:'0.875rem'}}><MentionContent content={n.contenu} mentions={n.mentions} /></p>
+          <p className="text-md"><MentionContent content={n.contenu} mentions={n.mentions} /></p>
         </div>
       ))}
-      {!data.length && <div className="table-empty"><i className="bi bi-journal-text" style={{fontSize:'2rem',display:'block',marginBottom:'0.5rem'}}></i>Aucune note</div>}
+      {!data.length && <div className="table-empty"><i className="bi bi-journal-text"></i>Aucune note</div>}
       {showModal === 'note' && (
         <div className="modal-overlay" onClick={()=>setShowModal(null)}><div className="modal-container" onClick={e=>e.stopPropagation()}>
           <div className="modal-header"><h3>Nouvelle note</h3><button className="btn-icon" onClick={()=>setShowModal(null)}><i className="bi bi-x-lg"></i></button></div>
@@ -567,7 +567,7 @@ function NotesTab({ data, patientId, onRefresh, showModal, setShowModal }: any) 
               <div className="form-group"><label className="form-label">Type</label><select className="form-select" value={form.type_note} onChange={e=>setForm({...form,type_note:e.target.value})}><option value="general">Général</option><option value="clinique">Clinique</option><option value="infirmier">Infirmier</option><option value="administratif">Administratif</option></select></div>
             </div>
             <div className="form-group">
-              <label className="form-label">Contenu * <span className="text-muted" style={{fontSize:'0.75rem',fontWeight:400}}>— tapez @ pour mentionner un collègue</span></label>
+              <label className="form-label">Contenu * <span className="text-muted label-hint">— tapez @ pour mentionner un collègue</span></label>
               <MentionTextarea rows={4} value={form.contenu} onChange={v => setForm({ ...form, contenu: v })} required />
             </div>
           </div><div className="modal-footer"><button type="button" className="btn-secondary" onClick={()=>setShowModal(null)}>Annuler</button><button type="submit" className="btn-primary">Enregistrer</button></div></form>
@@ -581,7 +581,7 @@ function AlertesTab({ data, patientId, onRefresh, showModal, setShowModal }: any
   const sevColors: Record<string,string> = { info:'tag-blue', warning:'tag-yellow', danger:'tag-orange', critical:'tag-red' };
   return (
     <div>
-      <div className="d-flex justify-between align-center mb-2"><h3 style={{fontSize:'1rem'}}>Alertes</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-plus"></i> Alerte</button></div>
+      <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Alertes</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('alerte')}><i className="bi bi-plus"></i> Alerte</button></div>
       <table className="data-table"><thead><tr><th>Type</th><th>Message</th><th>Sévérité</th><th>Statut</th><th></th></tr></thead>
         <tbody>{data.map((a:any) => <tr key={a.id}><td><span className="tag tag-gray">{a.type_alerte}</span></td><td>{a.message}</td><td><span className={`tag ${sevColors[a.severite]||'tag-gray'}`}>{a.severite}</span></td><td>{a.active ? <span className="tag tag-green">Active</span> : <span className="tag tag-gray">Inactive</span>}</td><td><button className="btn-ghost btn-sm" onClick={async () => { await toggleAlerte(a.id); onRefresh(); }}>{a.active ? 'Désactiver' : 'Activer'}</button></td></tr>)}
         {!data.length && <tr><td colSpan={5} className="table-empty">Aucune alerte</td></tr>}</tbody>
@@ -649,7 +649,7 @@ function TimelineTab({ hist, fmt }: any) {
           <div className="timeline-date">{new Date(item.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>
           <div className="timeline-content">
             <div className="d-flex align-center gap-1"><i className={`bi ${item.icon}`} style={{ color: item.color }}></i><strong>{item.title}</strong></div>
-            {item.detail && <p className="text-muted" style={{ fontSize: '0.8125rem', marginTop: '0.25rem' }}>{item.detail}</p>}
+            {item.detail && <p className="text-muted text-sm mt-1">{item.detail}</p>}
           </div>
         </div>
       ))}
@@ -689,12 +689,12 @@ function FormulairesTab({ patientId }: { patientId: number }) {
     load();
   };
 
-  if (loading) return <div className="text-muted" style={{ fontSize: '0.8125rem' }}>Chargement…</div>;
+  if (loading) return <div className="text-muted text-sm">Chargement…</div>;
 
   return (
     <div>
       <div className="d-flex justify-between align-center mb-2">
-        <h3 style={{ fontSize: '1rem' }}>Formulaires</h3>
+        <h3 className="pd-tab-title">Formulaires</h3>
         <select className="form-select" style={{ maxWidth: '280px' }} value={selectedFormId ?? ''} onChange={e => setSelectedFormId(e.target.value ? Number(e.target.value) : null)}>
           <option value="">— Remplir un formulaire —</option>
           {forms.map(f => <option key={f.id} value={f.id}>{f.nom}</option>)}
@@ -702,14 +702,14 @@ function FormulairesTab({ patientId }: { patientId: number }) {
       </div>
 
       {selectedForm && selectedForm.schema && (
-        <div className="tile mb-2" style={{ padding: '1.5rem' }}>
-          <h4 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.25rem' }}>{selectedForm.nom}</h4>
-          {selectedForm.description && <p className="text-muted mb-2" style={{ fontSize: '0.8125rem' }}>{selectedForm.description}</p>}
+        <div className="tile mb-2 tile-roomy">
+          <h4 className="pd-form-title mb-1">{selectedForm.nom}</h4>
+          {selectedForm.description && <p className="text-muted mb-2 text-sm">{selectedForm.description}</p>}
           <FormRenderer schema={selectedForm.schema} onSubmit={handleSubmit} onCancel={() => setSelectedFormId(null)} submitLabel="Enregistrer la réponse" />
         </div>
       )}
 
-      <h4 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.5rem' }}>Réponses précédentes</h4>
+      <h4 className="pd-form-title mb-2">Réponses précédentes</h4>
       {reponses.length === 0 ? (
         <div className="table-empty">Aucune réponse enregistrée</div>
       ) : (
@@ -733,10 +733,10 @@ function FormulairesTab({ patientId }: { patientId: number }) {
           <div className="modal-container" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px' }}>
             <div className="modal-header"><h3>{viewing.formulaire_nom ?? 'Réponse'}</h3><button className="btn-icon" onClick={() => setViewing(null)}><i className="bi bi-x-lg"></i></button></div>
             <div className="modal-body">
-              <p className="text-muted" style={{ fontSize: '0.75rem', marginBottom: '1rem' }}>
+              <p className="text-muted text-xs mb-3">
                 {new Date(viewing.createdAt).toLocaleString('fr-FR')} — {viewing.rempli_par_prenom ?? ''} {viewing.rempli_par_nom ?? ''}
               </p>
-              <dl style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: '0.5rem 1rem', fontSize: '0.875rem' }}>
+              <dl className="pd-dl">
                 {(viewing.schema?.fields ?? []).map(f => (
                   <>
                     <dt key={`l-${f.id}`} style={{ color: 'var(--cds-text-secondary)' }}>{f.label}</dt>

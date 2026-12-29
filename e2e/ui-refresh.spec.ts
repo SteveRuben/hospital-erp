@@ -90,12 +90,22 @@ for (const v of VARIANTS) {
     for (const p of PAGES) {
       test(`${p.name} (${v.suffix})`, async ({ page }) => {
         const googleHits = watchGoogleFonts(page);
+        // A rate-limited API (429) renders near-empty pages that pass every
+        // layout check vacuously: treat it as a harness failure.
+        const throttled: string[] = [];
+        page.on('response', (r) => { if (r.status() === 429) throttled.push(r.url()); });
         await prepare(page, p.auth, v.locale);
         await page.goto(BASE_URL + p.path);
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(500);
         await page.screenshot({ path: path.join(OUT_DIR, `${p.name}-${v.suffix}.png`), fullPage: true });
+        expect(throttled, 'API rate-limited during capture: restart the local backend').toEqual([]);
         expect(googleHits, 'fonts must be served by the app, not Google').toEqual([]);
+        if (v.viewport.width < 768) {
+          // Phones: the page itself must not scroll sideways (tables may, inside themselves).
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+          expect(overflow, 'horizontal page overflow (px) at phone width').toBeLessThanOrEqual(0);
+        }
       });
     }
   });

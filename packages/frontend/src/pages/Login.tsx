@@ -43,10 +43,10 @@ export default function Login() {
   return (
     <div className="login-page">
       <div className="login-card">
-        <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+        <div className="login-brand">
           {branding.logo_url
-            ? <img src={branding.logo_url} alt="" style={{ height: '64px', width: 'auto', maxWidth: '200px', objectFit: 'contain', marginBottom: '0.5rem' }} />
-            : <i className="bi bi-hospital" style={{ fontSize: '2.5rem', color: 'var(--cds-interactive)' }}></i>}
+            ? <img src={branding.logo_url} alt="" className="login-logo" />
+            : <i className="bi bi-hospital login-logo-icon"></i>}
           <h1>{branding.nom_etablissement}</h1>
           <p className="subtitle">{t('auth.login_subtitle')}</p>
         </div>
@@ -62,18 +62,18 @@ export default function Login() {
           <div className="form-group">
             <label className="form-label">{t('auth.password')}</label>
             <div style={{ position: 'relative' }}>
-              <input type={showPwd ? 'text' : 'password'} className="form-input" value={password} onChange={(e) => setPassword(e.target.value)} required style={{ paddingRight: '2.5rem' }} />
-              <button type="button" onClick={() => setShowPwd(!showPwd)} title={showPwd ? t('auth.hide_password') : t('auth.show_password')} style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', padding: '0.25rem', color: 'var(--cds-text-secondary)' }}>
+              <input type={showPwd ? 'text' : 'password'} className="form-input login-pwd-input" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <button type="button" onClick={() => setShowPwd(!showPwd)} title={showPwd ? t('auth.hide_password') : t('auth.show_password')} className="login-pwd-toggle">
                 <i className={`bi ${showPwd ? 'bi-eye-slash' : 'bi-eye'}`}></i>
               </button>
             </div>
           </div>
-          <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
+          <button type="submit" className="btn-primary login-submit" disabled={loading}>
             {loading ? t('auth.connecting') : t('auth.login')}
           </button>
         </form>
 
-        <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--cds-text-secondary)' }}>
+        <p className="login-footnote">
           {/* Compte par défaut: admin / admin123 */}
         </p>
       </div>

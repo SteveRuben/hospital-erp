@@ -3,17 +3,18 @@ import { getFileAttente, getFileAttenteStats, addToFileAttente, updateFileAttent
 import PatientTypeahead from '../components/PatientTypeahead';
 import { useSnackbar } from '../components/Snackbar';
 import type { Service } from '../types';
+import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 
-const prioriteConfig: Record<string, { label: string; tag: string }> = {
-  urgent: { label: 'Urgent', tag: 'tag-red' },
-  prioritaire: { label: 'Prioritaire', tag: 'tag-orange' },
-  normal: { label: 'Normal', tag: 'tag-gray' },
+const prioriteConfig: Record<string, { label: string; tone: StatusTone }> = {
+  urgent: { label: 'Urgent', tone: 'urgent' },
+  prioritaire: { label: 'Prioritaire', tone: 'waiting' },
+  normal: { label: 'Normal', tone: 'cancelled' },
 };
-const statutConfig: Record<string, { label: string; tag: string }> = {
-  en_attente: { label: 'En attente', tag: 'tag-yellow' },
-  en_cours: { label: 'En cours', tag: 'tag-blue' },
-  termine: { label: 'Terminé', tag: 'tag-green' },
-  absent: { label: 'Absent', tag: 'tag-red' },
+const statutConfig: Record<string, { label: string; tone: StatusTone }> = {
+  en_attente: { label: 'En attente', tone: 'waiting' },
+  en_cours: { label: 'En cours', tone: 'progress' },
+  termine: { label: 'Terminé', tone: 'done' },
+  absent: { label: 'Absent', tone: 'cancelled' },
 };
 
 export default function FileAttente() {
@@ -73,7 +74,7 @@ export default function FileAttente() {
       {/* Filter by service */}
       <div className="table-toolbar">
         <div className="d-flex align-center gap-2">
-          <label className="form-label" style={{margin:0}}>Service :</label>
+          <label className="form-label m-0">Service :</label>
           <select className="form-select" style={{width:'200px'}} value={filterService} onChange={e => setFilterService(e.target.value)}>
             <option value="">Tous les services</option>
             {services.map(s => <option key={s.id} value={s.id}>{s.nom}</option>)}
@@ -89,17 +90,17 @@ export default function FileAttente() {
             <div className="kanban-card" key={q.id}>
               <div className="d-flex justify-between align-center">
                 <h4>#{q.numero_ordre} — {q.patient_prenom} {q.patient_nom}</h4>
-                <span className={`tag ${prioriteConfig[q.priorite]?.tag}`}>{prioriteConfig[q.priorite]?.label}</span>
+                {prioriteConfig[q.priorite] && <StatusBadge tone={prioriteConfig[q.priorite].tone}>{prioriteConfig[q.priorite].label}</StatusBadge>}
               </div>
               <p>{q.service_nom}</p>
-              <p className="text-muted" style={{fontSize:'0.75rem'}}>Attente: {elapsed(q.date_arrivee)}</p>
+              <p className="text-muted text-xs">Attente: {elapsed(q.date_arrivee)}</p>
               <div className="d-flex gap-1 mt-1">
                 <button className="btn-ghost btn-sm" onClick={() => changeStatut(q.id, 'en_cours')}>Appeler →</button>
                 <button className="btn-ghost btn-sm text-danger" onClick={() => changeStatut(q.id, 'absent')}>Absent</button>
               </div>
             </div>
           ))}
-          {enAttente.length === 0 && <p className="text-muted" style={{textAlign:'center',padding:'1rem',fontSize:'0.8125rem'}}>File vide</p>}
+          {enAttente.length === 0 && <p className="text-muted kanban-empty">File vide</p>}
         </div>
 
         <div className="kanban-column">
@@ -108,14 +109,14 @@ export default function FileAttente() {
             <div className="kanban-card" key={q.id}>
               <div className="d-flex justify-between align-center">
                 <h4>#{q.numero_ordre} — {q.patient_prenom} {q.patient_nom}</h4>
-                <span className={`tag ${statutConfig.en_cours.tag}`}>En cours</span>
+                <StatusBadge tone={statutConfig.en_cours.tone}>En cours</StatusBadge>
               </div>
               <p>{q.service_nom}</p>
-              <p className="text-muted" style={{fontSize:'0.75rem'}}>Pris en charge: {q.date_prise_en_charge ? elapsed(q.date_prise_en_charge) : '-'}</p>
+              <p className="text-muted text-xs">Pris en charge: {q.date_prise_en_charge ? elapsed(q.date_prise_en_charge) : '-'}</p>
               <button className="btn-ghost btn-sm mt-1" onClick={() => changeStatut(q.id, 'termine')}>Terminer ✓</button>
             </div>
           ))}
-          {enCours.length === 0 && <p className="text-muted" style={{textAlign:'center',padding:'1rem',fontSize:'0.8125rem'}}>Personne en cours</p>}
+          {enCours.length === 0 && <p className="text-muted kanban-empty">Personne en cours</p>}
         </div>
       </div>
 
@@ -125,7 +126,7 @@ export default function FileAttente() {
           <form onSubmit={handleSubmit}><div className="modal-body">
             <div className="grid-2">
               <div className="form-group">
-                <label className="form-label">Patient * <span className="text-muted" style={{ fontSize: '0.6875rem', fontWeight: 400 }}>(nom ou référence)</span></label>
+                <label className="form-label">Patient * <span className="text-muted label-hint">(nom ou référence)</span></label>
                 <PatientTypeahead value={form.patient_id} onChange={id => setForm({ ...form, patient_id: id })} required autoFocus />
               </div>
               <div className="form-group"><label className="form-label">Service *</label><select className="form-select" value={form.service_id} onChange={e => setForm({...form, service_id: e.target.value})} required><option value="">Sélectionner...</option>{services.map(s => <option key={s.id} value={s.id}>{s.nom}</option>)}</select></div>

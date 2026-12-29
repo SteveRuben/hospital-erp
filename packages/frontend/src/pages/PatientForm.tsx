@@ -141,7 +141,7 @@ export default function PatientForm() {
         <div className="notification notification-warning mb-2" style={{ alignItems: 'center' }}>
           <i className="bi bi-clock-history"></i>
           <span>Brouillon restauré automatiquement (session précédente).</span>
-          <button type="button" className="btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={discardDraft}>Repartir de zéro</button>
+          <button type="button" className="btn-ghost btn-sm ms-auto" onClick={discardDraft}>Repartir de zéro</button>
         </div>
       )}
 

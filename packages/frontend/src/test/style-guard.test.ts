@@ -11,7 +11,16 @@ import path from 'node:path';
 const SRC = path.resolve(__dirname, '..');
 
 /** Files (relative to src/) already moved onto the shared styles. */
-export const MIGRATED_PAGES: string[] = [];
+export const MIGRATED_PAGES: string[] = [
+  'pages/Login.tsx',
+  'pages/Dashboard.tsx',
+  'pages/Patients.tsx',
+  'pages/PatientForm.tsx',
+  'pages/PatientDetail.tsx',
+  'pages/FileAttente.tsx',
+  'pages/Parcours.tsx',
+  'components/Layout.tsx',
+];
 
 /** Every `style={{ … }}` literal in a source file, with its line number. */
 export function inlineStyles(source: string): Array<{ line: number; text: string }> {

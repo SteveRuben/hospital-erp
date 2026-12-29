@@ -70,7 +70,7 @@ export default function Patients() {
       </div>
 
       {showAdvanced && (
-        <div className="tile mb-2" style={{ padding: '1.25rem' }}>
+        <div className="tile mb-2 tile-roomy">
           <div className="grid-4">
             <div className="form-group"><label className="form-label">Nom</label><input type="text" className="form-input" value={advFilters.nom} onChange={e => setAdvFilters({ ...advFilters, nom: e.target.value })} /></div>
             <div className="form-group"><label className="form-label">Prénom</label><input type="text" className="form-input" value={advFilters.prenom} onChange={e => setAdvFilters({ ...advFilters, prenom: e.target.value })} /></div>
@@ -112,7 +112,7 @@ export default function Patients() {
                 </td>
               </tr>
             ))}
-            {patients.length === 0 && <tr><td colSpan={7} className="table-empty"><i className="bi bi-people" style={{fontSize:'2rem',display:'block',marginBottom:'0.5rem'}}></i>Aucun patient</td></tr>}
+            {patients.length === 0 && <tr><td colSpan={7} className="table-empty"><i className="bi bi-people"></i>Aucun patient</td></tr>}
           </tbody>
         </table>
       )}

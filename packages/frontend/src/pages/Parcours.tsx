@@ -8,6 +8,7 @@ import {
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import AddPatientToParcoursModal from '../components/AddPatientToParcoursModal';
+import { StatusBadge } from '../components/StatusBadge';
 
 // Care-journey steps. Order drives the Kanban columns left → right.
 const STATUTS = ['triage', 'consultation', 'examens', 'traitement', 'sortie'] as const;
@@ -161,20 +162,20 @@ export default function Parcours() {
                       <h4 style={{ cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${p.patient_id}`)}>
                         {p.patient_prenom} {p.patient_nom}
                       </h4>
-                      {prio === 'urgent' && <span className="tag tag-red" style={{ fontSize: '0.5625rem', whiteSpace: 'nowrap' }}><i className="bi bi-exclamation-octagon-fill"></i> URGENT</span>}
-                      {prio === 'prioritaire' && <span className="tag tag-orange" style={{ fontSize: '0.5625rem', whiteSpace: 'nowrap' }}>prioritaire</span>}
+                      {prio === 'urgent' && <StatusBadge tone="urgent"><i className="bi bi-exclamation-octagon-fill"></i> URGENT</StatusBadge>}
+                      {prio === 'prioritaire' && <StatusBadge tone="waiting">prioritaire</StatusBadge>}
                     </div>
-                    <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>
+                    <p className="kanban-meta">
                       {p.patient_reference || `#${p.patient_id}`}{age ? ` · ${age}` : ''}{p.patient_sexe ? ` · ${p.patient_sexe}` : ''}
                     </p>
-                    {p.motif && <p style={{ fontSize: '0.75rem' }}>{p.motif}</p>}
+                    {p.motif && <p className="text-xs">{p.motif}</p>}
                     {p.medecin_nom && (
-                      <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>
+                      <p className="kanban-meta">
                         <i className="bi bi-person-badge"></i> Dr {p.medecin_prenom} {p.medecin_nom}
                       </p>
                     )}
                     {p.service_nom && (
-                      <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>
+                      <p className="kanban-meta">
                         <i className="bi bi-diagram-3"></i> {p.service_nom}
                       </p>
                     )}
@@ -199,7 +200,7 @@ export default function Parcours() {
                 );
               })}
               {items.length === 0 && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--cds-text-secondary)', textAlign: 'center', padding: '1rem 0' }}>—</div>
+                <div className="text-muted kanban-empty">—</div>
               )}
             </div>
           );

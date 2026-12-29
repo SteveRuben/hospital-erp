@@ -59,6 +59,12 @@ describe('shell css', () => {
       expect(hit, `${sel} min-height: 40px under 768px`).toBe(true);
     });
 
+  it('lets Kanban boards (queue, parcours) swipe column by column on phones', () => {
+    const mobile = mobileCss();
+    expect(mobile).toMatch(/\.kanban\s*\{[^}]*scroll-snap-type:\s*x mandatory/);
+    expect(mobile).toMatch(/\.kanban-column\s*\{[^}]*flex:\s*0 0 85%[^}]*scroll-snap-align:\s*start/);
+  });
+
   it('rounds and lifts tiles', () => {
     const r = rule('.tile') ?? '';
     expect(r).toContain('var(--radius-md)');
@@ -69,6 +75,15 @@ describe('shell css', () => {
     '%s uses the shared radius', (sel) => {
       expect(rule(sel) ?? '').toMatch(/border-radius:\s*var\(--radius-(sm|md)\)/);
     });
+
+  it('styles the dashboard stat cards (used by Dashboard.tsx, previously unstyled)', () => {
+    const r = rule('.stat-card') ?? '';
+    expect(r).toContain('var(--radius-md)');
+    expect(r).toContain('var(--elev-1)');
+    expect(rule('.stat-card .stat-icon') ?? '').toMatch(/width:\s*40px/);
+    // Wide currency amounts ("1 250 000 FCFA") must wrap, not overflow the card.
+    expect(rule('.stat-card .stat-value') ?? '').toMatch(/overflow-wrap:\s*anywhere/);
+  });
 
   it('gives the page title the type scale and weight 600', () => {
     const r = rule('.page-title') ?? '';
