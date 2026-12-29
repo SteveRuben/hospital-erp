@@ -119,7 +119,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promis
 
 router.post('/', authenticate, authorize('admin', 'medecin'), validate(createConsultationSchema), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { patient_id, medecin_id, service_id, diagnostic, traitement, notes } = req.body;
+    const { patient_id, medecin_id, service_id, diagnostic, traitement, notes, motif, gravite } = req.body;
     const created = await prisma.consultation.create({
       data: {
         patientId: Number(patient_id),
@@ -128,6 +128,8 @@ router.post('/', authenticate, authorize('admin', 'medecin'), validate(createCon
         diagnostic: diagnostic ?? null,
         traitement: traitement ?? null,
         notes: notes ?? null,
+        motif: motif ?? null,
+        gravite: gravite ?? null,
       },
     });
     const mapped = {
@@ -143,11 +145,21 @@ router.post('/', authenticate, authorize('admin', 'medecin'), validate(createCon
 
 router.put('/:id', authenticate, authorize('admin', 'medecin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { diagnostic, traitement, notes } = req.body;
+    // Only the fields the edit form sends are written; the patient is never
+    // changed here (a consultation stays on the record it was created on).
+    const body = req.body as Record<string, unknown>;
+    const data: Prisma.ConsultationUncheckedUpdateInput = {};
+    const text = (v: unknown) => (v === '' || v === undefined || v === null ? null : String(v));
+    const id = (v: unknown) => (v === '' || v === undefined || v === null ? null : Number(v));
+    for (const f of ['diagnostic', 'traitement', 'notes', 'motif', 'gravite'] as const) {
+      if (f in body) data[f] = text(body[f]);
+    }
+    if ('medecin_id' in body) data.medecinId = id(body.medecin_id);
+    if ('service_id' in body) data.serviceId = id(body.service_id);
     try {
       const updated = await prisma.consultation.update({
         where: { id: Number(req.params.id) },
-        data: { diagnostic, traitement, notes },
+        data,
       });
       const mapped = {
         ...updated,

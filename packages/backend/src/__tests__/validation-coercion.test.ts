@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { createVitalSchema, createAllergieSchema, createFileAttenteSchema } from '../middleware/validation.js';
+import { createVitalSchema, createAllergieSchema, createFileAttenteSchema, createRendezVousSchema } from '../middleware/validation.js';
 import { canTransition, assertTransition, WorkflowError } from '../services/workflow.js';
 
 describe('numeric() — coercition des nombres (createVitalSchema)', () => {
@@ -123,3 +123,25 @@ describe('createFileAttenteSchema priorite', () => {
   });
 });
 
+// Rendez-vous: the booking form (RendezVousForm.tsx) sends the priority the
+// receptionist picked. validate() replaces req.body with the parsed data, so a
+// field the schema does not list is dropped: every appointment was saved as
+// 'normal' whatever was chosen.
+describe('createRendezVousSchema priorite', () => {
+  const base = { patient_id: '3', medecin_id: '2', date_rdv: '2026-12-29T15:30' };
+  it.each(['normal', 'prioritaire', 'urgent'])('keeps the priority %s for the route', (priorite) => {
+    const r = createRendezVousSchema.safeParse({ ...base, priorite });
+    expect(r.success).toBe(true);
+    if (r.success) expect((r.data as { priorite?: string }).priorite).toBe(priorite);
+  });
+
+  it('treats an empty priorite as absent', () => {
+    const r = createRendezVousSchema.safeParse({ ...base, priorite: '' });
+    expect(r.success).toBe(true);
+    if (r.success) expect((r.data as { priorite?: string | null }).priorite ?? null).toBeNull();
+  });
+
+  it('rejects an unknown priorite', () => {
+    expect(createRendezVousSchema.safeParse({ ...base, priorite: 'vitale' }).success).toBe(false);
+  });
+});

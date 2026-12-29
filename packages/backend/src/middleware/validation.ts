@@ -254,6 +254,8 @@ export const createRendezVousSchema = z.object({
   date_rdv: z.string().min(1, 'Date requise'),
   motif: z.string().max(500).trim().optional().nullable(),
   notes: z.string().max(2000).trim().optional().nullable(),
+  // Listed so validate() keeps it: the route stores it (Priorite enum).
+  priorite: emptyToNull(z.enum(['normal', 'prioritaire', 'urgent']).optional().nullable()),
 });
 
 export const createVitalSchema = z.object({

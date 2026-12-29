@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createConsultation, updateConsultation, getConsultation, getMedecins, getServices, getPatient } from '../services/api';
 import PatientTypeahead from '../components/PatientTypeahead';
 import type { Medecin, Service } from '../types';
+import { t } from '../i18n';
 
 export default function ConsultationForm() {
   const { id } = useParams();
@@ -39,7 +40,7 @@ export default function ConsultationForm() {
         const pd = p.data as any;
         setPatientInitialLabel(`${pd.prenom ?? ''} ${pd.nom ?? ''}`.trim());
       }
-    }).catch(() => setError('Erreur de chargement')).finally(() => setLoading(false));
+    }).catch(() => setError(t('common.load_error'))).finally(() => setLoading(false));
   }, [id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -50,7 +51,7 @@ export default function ConsultationForm() {
       else await createConsultation(form);
       navigate('/app/consultations');
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Erreur lors de l\'enregistrement');
+      setError(err.response?.data?.error || t('common.save_error'));
     }
   };
 
@@ -59,39 +60,39 @@ export default function ConsultationForm() {
   return (
     <div>
       <nav className="breadcrumb">
-        <a href="/app">Accueil</a><span className="breadcrumb-separator">/</span>
-        <a href="/app/consultations">Consultations</a><span className="breadcrumb-separator">/</span>
-        <span>{isEdit ? 'Modifier' : 'Nouvelle consultation'}</span>
+        <a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span>
+        <a href="/app/consultations">{t('module.consultations')}</a><span className="breadcrumb-separator">/</span>
+        <span>{isEdit ? t('common.edit') : t('consultation.new')}</span>
       </nav>
       <div className="page-header">
-        <h1 className="page-title">{isEdit ? 'Modifier la consultation' : 'Nouvelle consultation'}</h1>
+        <h1 className="page-title">{isEdit ? t('consultation.edit_title') : t('consultation.new')}</h1>
       </div>
 
       {error && <div className="notification notification-error mb-2"><i className="bi bi-exclamation-triangle"></i><span>{error}</span></div>}
 
-      <div className="tile" style={{ padding: '2rem' }}>
+      <div className="tile tile-roomy">
         <form onSubmit={handleSubmit}>
           <div className="grid-3">
             <div className="form-group">
-              <label className="form-label">Patient * <span className="text-muted" style={{ fontSize: '0.6875rem', fontWeight: 400 }}>(nom ou référence)</span></label>
+              <label className="form-label">{t('consultation.patient_req')} <span className="text-muted label-hint">{t('consultation.patient_hint')}</span></label>
               <PatientTypeahead value={form.patient_id} onChange={id => setForm({ ...form, patient_id: id })} initialLabel={patientInitialLabel} required autoFocus={!isEdit} />
             </div>
-            <div className="form-group"><label className="form-label">Médecin *</label><select className="form-select" value={form.medecin_id} onChange={e => setForm({...form, medecin_id: e.target.value})} required><option value="">Sélectionner...</option>{medecins.map(m => <option key={m.id} value={m.id}>Dr. {m.prenom} {m.nom}</option>)}</select></div>
-            <div className="form-group"><label className="form-label">Service</label><select className="form-select" value={form.service_id} onChange={e => setForm({...form, service_id: e.target.value})}><option value="">Sélectionner...</option>{services.map(s => <option key={s.id} value={s.id}>{s.nom}</option>)}</select></div>
+            <div className="form-group"><label className="form-label">{t('consultation.doctor_req')}</label><select className="form-select" value={form.medecin_id} onChange={e => setForm({...form, medecin_id: e.target.value})} required><option value="">{t('common.select')}</option>{medecins.map(m => <option key={m.id} value={m.id}>{t('common.dr_name', { name: `${m.prenom} ${m.nom}` })}</option>)}</select></div>
+            <div className="form-group"><label className="form-label">{t('common.service')}</label><select className="form-select" value={form.service_id} onChange={e => setForm({...form, service_id: e.target.value})}><option value="">{t('common.select')}</option>{services.map(s => <option key={s.id} value={s.id}>{s.nom}</option>)}</select></div>
           </div>
-          <div className="form-group"><label className="form-label">Motif de consultation</label><textarea className="form-input" rows={2} value={form.motif} onChange={e => setForm({...form, motif: e.target.value})} placeholder="Raison de la visite..." /></div>
-          <div className="form-group"><label className="form-label">Diagnostic</label><textarea className="form-input" rows={3} value={form.diagnostic} onChange={e => setForm({...form, diagnostic: e.target.value})} placeholder="Diagnostic médical..." /></div>
-          <div className="form-group"><label className="form-label">Traitement</label><textarea className="form-input" rows={3} value={form.traitement} onChange={e => setForm({...form, traitement: e.target.value})} placeholder="Plan de traitement..." /></div>
-          <div className="form-group"><label className="form-label">Notes</label><textarea className="form-input" rows={2} value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} placeholder="Notes additionnelles..." /></div>
+          <div className="form-group"><label className="form-label">{t('consultation.reason')}</label><textarea className="form-input" rows={2} value={form.motif} onChange={e => setForm({...form, motif: e.target.value})} placeholder={t('consultation.reason_placeholder')} /></div>
+          <div className="form-group"><label className="form-label">{t('consultation.diagnosis')}</label><textarea className="form-input" rows={3} value={form.diagnostic} onChange={e => setForm({...form, diagnostic: e.target.value})} placeholder={t('consultation.diagnosis_placeholder')} /></div>
+          <div className="form-group"><label className="form-label">{t('consultation.treatment')}</label><textarea className="form-input" rows={3} value={form.traitement} onChange={e => setForm({...form, traitement: e.target.value})} placeholder={t('consultation.treatment_placeholder')} /></div>
+          <div className="form-group"><label className="form-label">{t('pd.tab.notes')}</label><textarea className="form-input" rows={2} value={form.notes} onChange={e => setForm({...form, notes: e.target.value})} placeholder={t('consultation.notes_placeholder')} /></div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--cds-ui-03)' }}>
+          <div className="form-actions">
             {isEdit && form.patient_id && (
-              <button type="button" className="btn-ghost" style={{ marginRight: 'auto' }} onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${form.patient_id}&consultation_id=${id}`)}>
-                <i className="bi bi-eyedropper"></i> Prescrire un examen
+              <button type="button" className="btn-ghost form-actions-start" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${form.patient_id}&consultation_id=${id}`)}>
+                <i className="bi bi-eyedropper"></i> {t('consultation.order_test')}
               </button>
             )}
-            <button type="button" className="btn-secondary" onClick={() => navigate('/app/consultations')}>Annuler</button>
-            <button type="submit" className="btn-primary">{isEdit ? 'Enregistrer' : 'Créer la consultation'}</button>
+            <button type="button" className="btn-secondary" onClick={() => navigate('/app/consultations')}>{t('common.cancel')}</button>
+            <button type="submit" className="btn-primary">{isEdit ? t('common.save') : t('consultation.create')}</button>
           </div>
         </form>
       </div>
