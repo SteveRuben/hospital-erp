@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction, ErrorRequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
+import { verifiedUserId } from './auth.js';
 
 // OWASP A01 - Broken Access Control: handled by auth.ts authorize()
 
@@ -39,13 +40,27 @@ export const sanitizeInput = (req: Request, _res: Response, next: NextFunction):
 };
 
 // OWASP A04 - Insecure Design: rate limiting
-export const globalRateLimit = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 500, // 500 requests per window
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Trop de requêtes, réessayez plus tard' },
-});
+// A hospital's workstations usually share one public NAT IP, so a per-IP
+// budget throttled the whole site at once. Requests with a validly signed
+// token are budgeted per user; everything else (login page, bad tokens)
+// stays per IP. In-memory store: counters reset on restart.
+export const GLOBAL_LIMITS = { windowMs: 15 * 60 * 1000, ipMax: 500, userMax: 1000 };
+
+export function createGlobalRateLimit(opts: typeof GLOBAL_LIMITS = GLOBAL_LIMITS) {
+  return rateLimit({
+    windowMs: opts.windowMs,
+    limit: (req: Request) => (verifiedUserId(req) ? opts.userMax : opts.ipMax),
+    keyGenerator: (req: Request) => {
+      const uid = verifiedUserId(req);
+      return uid ? `user:${uid}` : `ip:${req.ip || 'unknown'}`;
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Trop de requêtes, réessayez plus tard' },
+  });
+}
+
+export const globalRateLimit = createGlobalRateLimit();
 
 // Strict rate limit for auth endpoints (brute force protection)
 export const authRateLimit = rateLimit({
