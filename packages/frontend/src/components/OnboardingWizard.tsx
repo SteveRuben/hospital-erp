@@ -18,8 +18,8 @@ const THEMES = [
   { key: 'cds-blue', label: 'Bleu Carbon', accent: '#0f62fe', header: '#161616' },
   { key: 'medical-green', label: 'Vert médical', accent: '#198038', header: '#044317' },
   { key: 'royal-purple', label: 'Pourpre royal', accent: '#8a3ffc', header: '#31135e' },
-  { key: 'coral', label: 'Corail', accent: '#fa4d56', header: '#520408' },
-  { key: 'teal', label: 'Sarcelle', accent: '#1192e8', header: '#003a6d' },
+  { key: 'coral', label: 'Corail', accent: '#da1e28', header: '#520408' },
+  { key: 'teal', label: 'Sarcelle', accent: '#0072c3', header: '#003a6d' },
   { key: 'slate', label: 'Ardoise', accent: '#525252', header: '#262626' },
 ];
 

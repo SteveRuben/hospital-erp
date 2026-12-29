@@ -23,16 +23,53 @@
   --cds-header-bg: #161616;
   --cds-sidebar-width: 256px;
   --cds-header-height: 48px;
+
+  /* --- UI refresh 2026-12 : shared scales ------------------------------ */
+  /* Radius: softer than raw Carbon (0px), still sober for a clinical tool. */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  /* Elevation: tiles and cards sit just above the grey page surface. */
+  --elev-1: 0 1px 2px rgba(22, 22, 22, 0.06), 0 1px 3px rgba(22, 22, 22, 0.08);
+  --elev-2: 0 4px 12px rgba(22, 22, 22, 0.10), 0 2px 4px rgba(22, 22, 22, 0.06);
+  /* Spacing (4px grid). */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  /* Type scale. Base body text stays 0.875rem (14px). */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  /* Status palette: same meaning on every page (queue, parcours, lab,
+     invoices). Each fg/bg pair passes WCAG AA (design-tokens.test.ts). */
+  --status-urgent-bg: #fff1f1;
+  --status-urgent-fg: #a2191f;
+  --status-waiting-bg: #fcf4d6;
+  --status-waiting-fg: #684e00;
+  --status-progress-bg: #edf5ff;
+  --status-progress-fg: #0043ce;
+  --status-done-bg: #defbe6;
+  --status-done-fg: #0e6027;
+  --status-cancelled-bg: #f4f4f4;
+  --status-cancelled-fg: #525252;
 }
 
 /* Per-tenant themes — selected via Configuration > Identité visuelle.
    Only the interactive accent + header background change; the rest of the
-   Carbon palette is preserved for legibility and contrast guarantees. */
+   Carbon palette is preserved for legibility and contrast guarantees.
+   Every accent must carry white button text at >= 4.5:1 (WCAG AA), checked
+   by src/test/design-tokens.test.ts. */
 :root[data-theme="cds-blue"]       { --cds-interactive: #0f62fe; --cds-header-bg: #161616; }
 :root[data-theme="medical-green"]  { --cds-interactive: #198038; --cds-header-bg: #044317; }
 :root[data-theme="royal-purple"]   { --cds-interactive: #8a3ffc; --cds-header-bg: #31135e; }
-:root[data-theme="coral"]          { --cds-interactive: #fa4d56; --cds-header-bg: #520408; }
-:root[data-theme="teal"]           { --cds-interactive: #1192e8; --cds-header-bg: #003a6d; }
+:root[data-theme="coral"]          { --cds-interactive: #da1e28; --cds-header-bg: #520408; } /* was #fa4d56: 3.3:1 under white text */
+:root[data-theme="teal"]           { --cds-interactive: #0072c3; --cds-header-bg: #003a6d; } /* was #1192e8: 3.4:1 under white text */
 :root[data-theme="slate"]          { --cds-interactive: #525252; --cds-header-bg: #262626; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
