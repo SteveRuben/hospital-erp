@@ -1,7 +1,7 @@
 /**
  * UI refresh — before/after screenshots of the pages a refresh pass touches.
  *
- *   UI_SHOTS=before|after E2E_USER=admin E2E_PASS=... \
+ *   UI_SHOTS=before|after UI_PASS=reception|consultation E2E_USER=admin E2E_PASS=... \
  *     npx playwright test e2e/ui-refresh.spec.ts
  *
  * Writes ui-shots/<UI_SHOTS>/<page>-<desktop|mobile|desktop-pt>.png
@@ -20,15 +20,42 @@ const OUT_DIR = path.resolve(__dirname, '../ui-shots', SHOTS);
 const USER = process.env.E2E_USER || 'admin';
 const PASS = process.env.E2E_PASS || '';
 
-const PAGES: Array<{ name: string; path: string; auth: boolean }> = [
-  { name: 'login', path: '/login', auth: false },
-  { name: 'dashboard', path: '/app', auth: true },
-  { name: 'patients', path: '/app/patients', auth: true },
-  { name: 'patient-form', path: '/app/patients/nouveau', auth: true },
-  { name: 'patient-detail', path: '/app/patients/:longName', auth: true },
-  { name: 'file-attente', path: '/app/file-attente', auth: true },
-  { name: 'parcours', path: '/app/parcours', auth: true },
-];
+type ShotPage = { name: string; path: string; auth: boolean; action?: (page: Page) => Promise<void> };
+
+// One page set per refresh pass (design doc, "one workflow per pass").
+// UI_PASS picks the set; the default keeps the reception run unchanged.
+const PASSES: Record<string, ShotPage[]> = {
+  reception: [
+    { name: 'login', path: '/login', auth: false },
+    { name: 'dashboard', path: '/app', auth: true },
+    { name: 'patients', path: '/app/patients', auth: true },
+    { name: 'patient-form', path: '/app/patients/nouveau', auth: true },
+    { name: 'patient-detail', path: '/app/patients/:longName', auth: true },
+    { name: 'file-attente', path: '/app/file-attente', auth: true },
+    { name: 'parcours', path: '/app/parcours', auth: true },
+  ],
+  consultation: [
+    { name: 'consultations', path: '/app/consultations', auth: true },
+    { name: 'consultation-form', path: '/app/consultations/nouvelle', auth: true },
+    { name: 'rendezvous', path: '/app/rendezvous', auth: true },
+    {
+      name: 'rendezvous-planning', path: '/app/rendezvous', auth: true,
+      action: async (page) => { await page.locator('.tabs .tab-item').nth(1).click(); await page.waitForLoadState('networkidle'); },
+    },
+    {
+      name: 'rendezvous-form', path: '/app/rendezvous/nouveau', auth: true,
+      // Doctor + day chosen, so the free-slot picker and priority choice show.
+      action: async (page) => {
+        await page.locator('select.form-select').first().selectOption({ index: 1 });
+        await page.locator('input[type="datetime-local"]').fill(`${new Date().toISOString().slice(0, 10)}T09:00`);
+        await page.waitForLoadState('networkidle');
+      },
+    },
+  ],
+};
+const PASS_NAME = process.env.UI_PASS || 'reception';
+const PAGES = PASSES[PASS_NAME];
+if (!PAGES) throw new Error(`Unknown UI_PASS "${PASS_NAME}" (known: ${Object.keys(PASSES).join(', ')})`);
 
 const VARIANTS = [
   { suffix: 'desktop', viewport: { width: 1440, height: 900 }, locale: null as string | null },
@@ -83,6 +110,35 @@ async function longNamePatientId(token: string): Promise<number> {
   return (longPatientId = created.id);
 }
 
+// Consultation pass: one consultation (long diagnostic, must truncate) and
+// one urgent appointment today for the long-name patient, created only if
+// missing, so the list pages are not empty on a fresh database.
+let consultationSeeded = false;
+async function seedConsultationData(token: string): Promise<void> {
+  if (consultationSeeded) return;
+  const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const pid = await longNamePatientId(token);
+  const medecins = await (await fetch(`${BASE_URL}/api/medecins`, { headers: H })).json();
+  const medecinId = (Array.isArray(medecins) ? medecins : medecins.data ?? [])[0]?.id;
+  if (!medecinId) throw new Error('Seeding needs at least one doctor in the local database');
+  const rows = (x: any) => (Array.isArray(x) ? x : x.data ?? []);
+  const consultations = rows(await (await fetch(`${BASE_URL}/api/consultations`, { headers: H })).json());
+  if (!consultations.some((c: any) => c.patient_id === pid)) {
+    const r = await fetch(`${BASE_URL}/api/consultations`, { method: 'POST', headers: H, body: JSON.stringify({
+      patient_id: pid, medecin_id: medecinId, motif: 'Fièvre et céphalées depuis trois jours',
+      diagnostic: 'Paludisme simple à Plasmodium falciparum, sans signe de gravité, TDR positif' }) });
+    if (!r.ok) throw new Error(`Seeding a consultation failed: ${r.status} ${await r.text()}`);
+  }
+  const today = new Date().toISOString().slice(0, 10);
+  const rdvs = rows(await (await fetch(`${BASE_URL}/api/rendezvous`, { headers: H })).json());
+  if (!rdvs.some((r: any) => r.patient_id === pid && String(r.date_rdv).startsWith(today))) {
+    const r = await fetch(`${BASE_URL}/api/rendezvous`, { method: 'POST', headers: H, body: JSON.stringify({
+      patient_id: pid, medecin_id: medecinId, date_rdv: `${today}T15:30`, motif: 'Contrôle après traitement', priorite: 'urgent' }) });
+    if (!r.ok) throw new Error(`Seeding an appointment failed: ${r.status} ${await r.text()}`);
+  }
+  consultationSeeded = true;
+}
+
 function watchGoogleFonts(page: Page): string[] {
   const hits: string[] = [];
   page.on('request', (r) => {
@@ -119,8 +175,10 @@ for (const v of VARIANTS) {
         const target = p.path.includes(':longName')
           ? p.path.replace(':longName', String(await longNamePatientId((await getSession()).token)))
           : p.path;
+        if (PASS_NAME === 'consultation') await seedConsultationData((await getSession()).token);
         await page.goto(BASE_URL + target);
         await page.waitForLoadState('networkidle');
+        if (p.action) await p.action(page);
         await page.waitForTimeout(500);
         await page.screenshot({ path: path.join(OUT_DIR, `${p.name}-${v.suffix}.png`), fullPage: true });
         expect(throttled, 'API rate-limited during capture: restart the local backend').toEqual([]);

@@ -704,3 +704,63 @@ body {
 .pd-dl { display: grid; grid-template-columns: 180px 1fr; gap: var(--space-2) var(--space-4); font-size: var(--text-md); }
 @media (max-width: 768px) { .pd-dl { grid-template-columns: 1fr; } }
 
+
+/* ---- Consultation pass: consultations, appointments, patient search ---- */
+.flex-wrap { flex-wrap: wrap; }
+.cell-truncate { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cell-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.tile-form { max-width: 720px; padding: var(--space-5); }
+.form-actions {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3);
+  margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--cds-ui-03);
+}
+.form-actions-start { margin-right: auto; }
+.field-hint { margin-top: var(--space-1); font-size: var(--text-xs); color: var(--cds-text-secondary); }
+.inline-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.inline-field .form-label { margin-bottom: 0; }
+.input-date { width: 170px; }
+
+/* Patient search dropdown (PatientTypeahead) */
+.typeahead { position: relative; }
+.typeahead-menu {
+  position: absolute; left: 0; right: 0; top: 100%; margin-top: 2px; z-index: 1000;
+  max-height: 260px; overflow-y: auto; background: var(--cds-ui-02);
+  border: 1px solid var(--cds-ui-03); border-radius: var(--radius-sm); box-shadow: var(--elev-2);
+}
+.typeahead-item {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); min-height: 40px; cursor: pointer;
+  font-size: var(--text-sm); border-bottom: 1px solid var(--cds-ui-03);
+}
+.typeahead-item:last-child { border-bottom: none; }
+.typeahead-item.active { background: var(--cds-ui-01); }
+
+/* Appointment planning: one row per doctor */
+.planning-row {
+  display: flex; gap: var(--space-4); align-items: flex-start;
+  padding: var(--space-2) 0; border-bottom: 1px solid var(--cds-ui-03);
+}
+.planning-doctor { width: 160px; flex-shrink: 0; padding-top: var(--space-1); font-weight: 600; font-size: var(--text-sm); }
+.planning-slots { flex: 1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.planning-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); font-size: var(--text-xs); color: var(--cds-text-secondary); }
+.slot-group { margin-bottom: var(--space-2); }
+.slot-group-title { margin-bottom: var(--space-1); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.03em; color: var(--cds-text-secondary); }
+@media (max-width: 768px) {
+  .planning-row { flex-direction: column; gap: var(--space-1); }
+  .planning-doctor { width: auto; }
+}
+
+/* Priority choice on the booking form: the selected option keeps readable
+   text (status pairs pass AA) instead of white on a light fill. */
+.priority-choice { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.priority-option {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-height: 40px;
+  padding: 0 var(--space-4); border: 2px solid var(--cds-ui-03); border-radius: var(--radius-sm);
+  background: transparent; color: var(--cds-text-primary); font-size: var(--text-sm); cursor: pointer;
+}
+.priority-option:hover { background: var(--cds-ui-01); }
+.priority-option:focus-visible { outline: 2px solid var(--cds-interactive); outline-offset: 2px; }
+.priority-option[aria-checked="true"] { font-weight: 600; }
+.priority-option.priority-urgent[aria-checked="true"] { background: var(--status-urgent-bg); color: var(--status-urgent-fg); border-color: var(--status-urgent-fg); }
+.priority-option.priority-prioritaire[aria-checked="true"] { background: var(--status-waiting-bg); color: var(--status-waiting-fg); border-color: var(--status-waiting-fg); }
+.priority-option.priority-normal[aria-checked="true"] { background: var(--status-neutral-bg); color: var(--status-neutral-fg); border-color: var(--cds-interactive); }

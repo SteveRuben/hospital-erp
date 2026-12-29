@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { searchPatientsForOrdering } from '../services/api';
+import { t } from '../i18n';
 
 /**
  * Reusable patient typeahead. Replaces the all-patients <select> pattern
@@ -67,12 +68,12 @@ export default function PatientTypeahead({
   };
 
   return (
-    <div className={className} style={{ position: 'relative' }}>
+    <div className={className ? `typeahead ${className}` : 'typeahead'}>
       <input
         type="text"
         className="form-input"
         value={query}
-        placeholder={placeholder ?? 'Tapez 2 lettres du nom, prénom ou référence (PAT-…)'}
+        placeholder={placeholder ?? t('patient_search.placeholder')}
         onChange={e => {
           setQuery(e.target.value);
           setOpen(true);
@@ -93,22 +94,24 @@ export default function PatientTypeahead({
         autoFocus={autoFocus}
       />
       {value && (
-        <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.25rem' }}>
-          <i className="bi bi-check-circle"></i> patient sélectionné (#{value})
+        <div className="field-hint">
+          <i className="bi bi-check-circle"></i> {t('patient_search.selected', { id: value })}
         </div>
       )}
       {open && results.length > 0 && (
-        <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', marginTop: 2, background: 'var(--cds-ui-02)', border: '1px solid var(--cds-ui-03)', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, maxHeight: '260px', overflowY: 'auto' }}>
+        <div className="typeahead-menu" role="listbox">
           {results.map((p, i) => (
             <div
               key={p.id}
               onMouseDown={(e) => { e.preventDefault(); pick(p); }}
               onMouseEnter={() => setHighlight(i)}
-              style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', fontSize: '0.8125rem', borderBottom: i < results.length - 1 ? '1px solid var(--cds-ui-03)' : 'none', background: i === highlight ? 'var(--cds-ui-01)' : 'transparent' }}
+              role="option"
+              aria-selected={i === highlight}
+              className={`typeahead-item${i === highlight ? ' active' : ''}`}
             >
               <strong>{p.prenom} {p.nom}</strong>
-              {p.referenceId && <span className="text-muted" style={{ marginLeft: '0.5rem' }}>{p.referenceId}</span>}
-              {p.telephone && <span className="text-muted" style={{ marginLeft: '0.5rem' }}>{p.telephone}</span>}
+              {p.referenceId && <span className="text-muted">{p.referenceId}</span>}
+              {p.telephone && <span className="text-muted">{p.telephone}</span>}
             </div>
           ))}
         </div>

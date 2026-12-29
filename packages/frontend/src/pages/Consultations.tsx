@@ -2,8 +2,19 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getConsultations, deleteConsultation } from '../services/api';
 import { useConfirm } from '../components/ConfirmDialog';
+import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import type { Consultation } from '../types';
-import { intlLocale } from '../i18n';
+import { intlLocale, t } from '../i18n';
+
+/** Consultation status → shared status tone (same colours as every page). */
+const STATUS_TONE: Record<string, StatusTone> = { en_cours: 'progress', terminee: 'done', annulee: 'cancelled' };
+
+/** Translated label for a stored status, or the raw value if unknown. */
+function statusLabel(statut: string): string {
+  const key = `consultation.status.${statut}`;
+  const label = t(key);
+  return label === key ? statut : label;
+}
 
 export default function Consultations() {
   const [consultations, setConsultations] = useState<Consultation[]>([]);
@@ -20,45 +31,47 @@ export default function Consultations() {
   };
 
   const handleDelete = async (id: number) => {
-    const ok = await confirm({ title: 'Supprimer la consultation', message: 'Cette consultation sera définitivement supprimée.', confirmLabel: 'Supprimer', variant: 'danger' });
+    const ok = await confirm({ title: t('consultation.delete_title'), message: t('consultation.delete_message'), confirmLabel: t('common.delete'), variant: 'danger' });
     if (ok) { await deleteConsultation(id); loadData(); }
   };
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Consultations</span></nav>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('module.consultations')}</span></nav>
       <div className="page-header">
-        <h1 className="page-title">Consultations</h1>
-        <button className="btn-primary" onClick={() => navigate('/app/consultations/nouvelle')}><i className="bi bi-plus"></i> Nouvelle consultation</button>
+        <h1 className="page-title">{t('module.consultations')}</h1>
+        <button className="btn-primary" onClick={() => navigate('/app/consultations/nouvelle')}><i className="bi bi-plus"></i> {t('consultation.new')}</button>
       </div>
 
       {loading ? <div className="loading"><div className="spinner"></div></div> : (
         <table className="data-table">
-          <thead><tr><th>Date</th><th>Patient</th><th>Médecin</th><th>Service</th><th>Diagnostic</th><th>Statut</th><th>Actions</th></tr></thead>
+          <thead><tr><th>{t('common.date')}</th><th>{t('common.patient')}</th><th>{t('common.doctor')}</th><th>{t('common.service')}</th><th>{t('consultation.diagnosis')}</th><th>{t('common.status')}</th><th>{t('common.actions')}</th></tr></thead>
           <tbody>
             {consultations.map((c: any) => (
               <tr key={c.id}>
                 <td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td>
                 <td>{c.patient_prenom} {c.patient_nom}</td>
-                <td>Dr. {c.medecin_prenom} {c.medecin_nom}</td>
+                <td>{t('common.dr_name', { name: `${c.medecin_prenom ?? ''} ${c.medecin_nom ?? ''}`.trim() })}</td>
                 <td>{c.service_nom || '-'}</td>
-                <td style={{ maxWidth: '200px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.diagnostic || '-'}</td>
+                <td className="cell-truncate" title={c.diagnostic || undefined}>{c.diagnostic || '-'}</td>
                 <td>
-                  <span className={`tag ${c.statut === 'terminee' ? 'tag-green' : c.statut === 'annulee' ? 'tag-red' : 'tag-blue'}`}>{c.statut}</span>
-                  {c.examens_en_attente > 0 && (
-                    <span className="tag tag-orange" style={{ marginLeft: '0.25rem' }} title={`${c.examens_en_attente} examen(s) non validé(s)`}>
-                      <i className="bi bi-hourglass-split"></i> En attente résultats ({c.examens_en_attente})
-                    </span>
-                  )}
+                  <div className="cell-badges">
+                    <StatusBadge tone={STATUS_TONE[c.statut] ?? 'neutral'}>{statusLabel(c.statut)}</StatusBadge>
+                    {c.examens_en_attente > 0 && (
+                      <span title={t('consultation.tests_unvalidated', { n: c.examens_en_attente })}>
+                        <StatusBadge tone="waiting"><i className="bi bi-hourglass-split"></i> {t('consultation.awaiting_results', { n: c.examens_en_attente })}</StatusBadge>
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td>
-                  <button className="btn-icon" title="Prescrire un examen" onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${c.patient_id}&consultation_id=${c.id}`)}><i className="bi bi-eyedropper"></i></button>
-                  <button className="btn-icon" onClick={() => navigate(`/app/consultations/${c.id}/modifier`)}><i className="bi bi-pencil"></i></button>
-                  <button className="btn-icon" onClick={() => handleDelete(c.id)}><i className="bi bi-trash"></i></button>
+                  <button className="btn-icon" title={t('consultation.order_test')} aria-label={t('consultation.order_test')} onClick={() => navigate(`/app/laboratoire/nouveau?patient_id=${c.patient_id}&consultation_id=${c.id}`)}><i className="bi bi-eyedropper"></i></button>
+                  <button className="btn-icon" title={t('common.edit')} aria-label={t('common.edit')} onClick={() => navigate(`/app/consultations/${c.id}/modifier`)}><i className="bi bi-pencil"></i></button>
+                  <button className="btn-icon" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => handleDelete(c.id)}><i className="bi bi-trash"></i></button>
                 </td>
               </tr>
             ))}
-            {consultations.length === 0 && <tr><td colSpan={7} className="table-empty">Aucune consultation</td></tr>}
+            {consultations.length === 0 && <tr><td colSpan={7} className="table-empty">{t('consultation.none')}</td></tr>}
           </tbody>
         </table>
       )}

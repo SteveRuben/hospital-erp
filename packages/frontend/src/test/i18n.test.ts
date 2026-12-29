@@ -26,6 +26,11 @@ export const TRANSLATED_FILES = [
   'pages/FileAttente.tsx',
   'pages/Parcours.tsx',
   'components/Layout.tsx',
+  'pages/Consultations.tsx',
+  'pages/ConsultationForm.tsx',
+  'pages/RendezVous.tsx',
+  'pages/RendezVousForm.tsx',
+  'components/PatientTypeahead.tsx',
 ];
 
 describe('i18n dictionaries', () => {
