@@ -5,3 +5,6 @@ dist/
 *.log
 test-results/
 .claude/
+# UI refresh screenshots + plan execution scratch
+ui-shots/
+.superpowers/
