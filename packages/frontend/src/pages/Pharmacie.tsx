@@ -3,12 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import api, { getMedicaments, deleteMedicament, getStock, createStock, getMouvements, createMouvement, getPharmacieAlertes, getDispensations, approuverMouvement, rejeterMouvement } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
+import { useMoney } from '../components/format';
+import { intlLocale } from '../i18n';
 
 function currentRole(): string | undefined {
   try { return JSON.parse(localStorage.getItem('user') || '{}').role; } catch { return undefined; }
 }
 
 export default function Pharmacie() {
+  const fmt = useMoney();
   const navigate = useNavigate();
   const role = currentRole();
   const [tab, setTab] = useState<'catalogue' | 'stock' | 'mouvements' | 'dispensations' | 'alertes'>('catalogue');
@@ -65,7 +68,6 @@ export default function Pharmacie() {
     catch (err: any) { showSnackbar(err.response?.data?.error || 'Erreur lors du rejet', 'error'); }
   };
 
-  const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF' }).format(n);
   const totalAlertes = alertes ? (alertes.stockBas?.length || 0) + (alertes.rupture?.length || 0) + (alertes.perimes?.length || 0) + (alertes.bientotPerimes?.length || 0) : 0;
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
@@ -139,7 +141,7 @@ export default function Pharmacie() {
 
       {tab === 'stock' && (
         <table className="data-table"><thead><tr><th>Médicament</th><th>Lot</th><th>Quantité</th><th>Seuil min</th><th>Expiration</th><th>Fournisseur</th></tr></thead>
-          <tbody>{stock.map((s: any) => <tr key={s.id} style={{ background: s.quantite <= s.quantite_min ? '#ffd7d9' : undefined }}><td className="fw-600">{s.medicament_nom}</td><td>{s.lot || '-'}</td><td className={s.quantite <= s.quantite_min ? 'text-danger fw-600' : ''}>{s.quantite}</td><td>{s.quantite_min}</td><td>{s.date_expiration ? new Date(s.date_expiration).toLocaleDateString('fr-FR') : '-'}</td><td>{s.fournisseur || '-'}</td></tr>)}
+          <tbody>{stock.map((s: any) => <tr key={s.id} style={{ background: s.quantite <= s.quantite_min ? '#ffd7d9' : undefined }}><td className="fw-600">{s.medicament_nom}</td><td>{s.lot || '-'}</td><td className={s.quantite <= s.quantite_min ? 'text-danger fw-600' : ''}>{s.quantite}</td><td>{s.quantite_min}</td><td>{s.date_expiration ? new Date(s.date_expiration).toLocaleDateString(intlLocale()) : '-'}</td><td>{s.fournisseur || '-'}</td></tr>)}
           {stock.length === 0 && <tr><td colSpan={6} className="table-empty">Aucun stock</td></tr>}</tbody>
         </table>
       )}
@@ -147,7 +149,7 @@ export default function Pharmacie() {
       {tab === 'mouvements' && (
         <table className="data-table"><thead><tr><th>Date</th><th>Médicament</th><th>Type</th><th>Quantité</th><th>Lot</th><th>Motif</th><th>Par</th><th>Statut</th>{role === 'admin' && <th>Actions</th>}</tr></thead>
           <tbody>{mouvements.map((m: any) => <tr key={m.id} style={m.orphelin ? { background: '#ffd7d9' } : undefined}>
-            <td>{new Date(m.created_at).toLocaleString('fr-FR')}</td>
+            <td>{new Date(m.created_at).toLocaleString(intlLocale())}</td>
             <td>{m.orphelin && m.medicament_id
               ? <a href="#" onClick={e => { e.preventDefault(); navigate(`/app/pharmacie/${m.medicament_id}`); }} title="Ouvrir le produit pour corriger le stock">{m.medicament_nom} <i className="bi bi-box-arrow-up-right" style={{ fontSize: '0.75rem' }}></i></a>
               : m.medicament_nom}
@@ -170,7 +172,7 @@ export default function Pharmacie() {
 
       {tab === 'dispensations' && (
         <table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Médicament</th><th>Quantité</th><th>Notes</th><th>Dispensé par</th></tr></thead>
-          <tbody>{dispensations.map((d: any) => <tr key={d.id}><td>{new Date(d.date_dispensation).toLocaleString('fr-FR')}</td><td>{d.patient_prenom ? `${d.patient_prenom} ${d.patient_nom}` : '-'}</td><td className="fw-600">{d.medicament_nom || '-'}</td><td>{d.quantite_delivree || '-'}</td><td>{d.notes || '-'}</td><td>{d.dispenseur_prenom} {d.dispenseur_nom}</td></tr>)}
+          <tbody>{dispensations.map((d: any) => <tr key={d.id}><td>{new Date(d.date_dispensation).toLocaleString(intlLocale())}</td><td>{d.patient_prenom ? `${d.patient_prenom} ${d.patient_nom}` : '-'}</td><td className="fw-600">{d.medicament_nom || '-'}</td><td>{d.quantite_delivree || '-'}</td><td>{d.notes || '-'}</td><td>{d.dispenseur_prenom} {d.dispenseur_nom}</td></tr>)}
           {dispensations.length === 0 && <tr><td colSpan={6} className="table-empty">Aucune dispensation</td></tr>}</tbody>
         </table>
       )}
@@ -179,8 +181,8 @@ export default function Pharmacie() {
         <div>
           {alertes.rupture?.length > 0 && <div className="notification notification-error mb-2"><i className="bi bi-exclamation-octagon"></i><div><strong>Rupture de stock ({alertes.rupture.length})</strong><ul style={{margin:'0.25rem 0 0 1rem',fontSize:'0.8125rem'}}>{alertes.rupture.map((a: any) => <li key={a.id}>{a.medicament_nom}</li>)}</ul></div></div>}
           {alertes.stockBas?.length > 0 && <div className="notification notification-warning mb-2"><i className="bi bi-exclamation-triangle"></i><div><strong>Stock bas ({alertes.stockBas.length})</strong><ul style={{margin:'0.25rem 0 0 1rem',fontSize:'0.8125rem'}}>{alertes.stockBas.map((a: any) => <li key={a.id}>{a.medicament_nom} — {a.quantite} restants (seuil: {a.quantite_min})</li>)}</ul></div></div>}
-          {alertes.perimes?.length > 0 && <div className="notification notification-error mb-2"><i className="bi bi-calendar-x"></i><div><strong>Périmés ({alertes.perimes.length})</strong><ul style={{margin:'0.25rem 0 0 1rem',fontSize:'0.8125rem'}}>{alertes.perimes.map((a: any) => <li key={a.id}>{a.medicament_nom} — Lot: {a.lot} — Exp: {new Date(a.date_expiration).toLocaleDateString('fr-FR')}</li>)}</ul></div></div>}
-          {alertes.bientotPerimes?.length > 0 && <div className="notification notification-info mb-2"><i className="bi bi-clock"></i><div><strong>Expire dans 30 jours ({alertes.bientotPerimes.length})</strong><ul style={{margin:'0.25rem 0 0 1rem',fontSize:'0.8125rem'}}>{alertes.bientotPerimes.map((a: any) => <li key={a.id}>{a.medicament_nom} — Exp: {new Date(a.date_expiration).toLocaleDateString('fr-FR')}</li>)}</ul></div></div>}
+          {alertes.perimes?.length > 0 && <div className="notification notification-error mb-2"><i className="bi bi-calendar-x"></i><div><strong>Périmés ({alertes.perimes.length})</strong><ul style={{margin:'0.25rem 0 0 1rem',fontSize:'0.8125rem'}}>{alertes.perimes.map((a: any) => <li key={a.id}>{a.medicament_nom} — Lot: {a.lot} — Exp: {new Date(a.date_expiration).toLocaleDateString(intlLocale())}</li>)}</ul></div></div>}
+          {alertes.bientotPerimes?.length > 0 && <div className="notification notification-info mb-2"><i className="bi bi-clock"></i><div><strong>Expire dans 30 jours ({alertes.bientotPerimes.length})</strong><ul style={{margin:'0.25rem 0 0 1rem',fontSize:'0.8125rem'}}>{alertes.bientotPerimes.map((a: any) => <li key={a.id}>{a.medicament_nom} — Exp: {new Date(a.date_expiration).toLocaleDateString(intlLocale())}</li>)}</ul></div></div>}
           {totalAlertes === 0 && <div className="table-empty"><i className="bi bi-check-circle" style={{fontSize:'2rem',display:'block',marginBottom:'0.5rem',color:'var(--cds-support-success)'}}></i>Aucune alerte</div>}
         </div>
       )}

@@ -68,3 +68,9 @@ describe('dashboard header', () => {
     expect(src('pages/Dashboard.tsx')).toContain('className="page-header-actions"');
   });
 });
+
+describe('language switch', () => {
+  it('remounts the page so every date, number and label redraws in the new language', () => {
+    expect(src('components/Layout.tsx')).toMatch(/<Fragment key=\{locale\}>\{children\}<\/Fragment>/);
+  });
+});

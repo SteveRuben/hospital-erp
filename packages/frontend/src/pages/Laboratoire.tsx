@@ -8,6 +8,7 @@ import { useBranding } from '../components/BrandingProvider';
 import { formatMoney } from '../components/format';
 import ExamenFichiers from '../components/ExamenFichiers';
 import type { Examen, Patient } from '../types';
+import { intlLocale } from '../i18n';
 
 // Statuts à partir desquels les pièces jointes existent (et sont
 // uploadables). Avant 'analyse' il n'y a logiquement rien à joindre.
@@ -135,7 +136,7 @@ export default function Laboratoire() {
                 <div className="kanban-column-header"><span>{statutLabels[s]?.label || s}</span><span className="count">{items.length}</span></div>
                 {items.map(ex => {
                   const dt = ex.date_examen ? new Date(ex.date_examen) : null;
-                  const dateLabel = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString('fr-FR') : '—';
+                  const dateLabel = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString(intlLocale()) : '—';
                   const prio = (ex as any).priorite as 'urgent' | 'prioritaire' | 'normal' | undefined;
                   // Ancienneté pour les examens en attente de résultat (pas encore
                   // d'analyse rendue). Au-delà de 2 j, on signale en orange.
@@ -223,7 +224,7 @@ export default function Laboratoire() {
           <tbody>
             {examens.map(ex => {
               const dt = ex.date_examen ? new Date(ex.date_examen) : null;
-              const dateLabel = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString('fr-FR') : '—';
+              const dateLabel = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString(intlLocale()) : '—';
               const statut = ex.statut ?? 'demande';
               return (
                 <tr key={ex.id}>

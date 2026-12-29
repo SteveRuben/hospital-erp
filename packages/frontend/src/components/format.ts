@@ -8,7 +8,10 @@
  * Components grab these via `useBranding()` then call the formatter.
  */
 
+import { useCallback } from 'react';
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
+import { intlLocale } from '../i18n';
+import { useBranding } from './BrandingProvider';
 
 /**
  * Format a raw phone string into national or international form depending on
@@ -46,10 +49,23 @@ export function formatMoney(amount: number | string | null | undefined, devise: 
   const n = typeof amount === 'string' ? Number(amount) : amount;
   if (n === null || n === undefined || !Number.isFinite(n)) return '';
   try {
-    return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: devise, maximumFractionDigits: 0 }).format(n);
+    return new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: devise, maximumFractionDigits: 0 }).format(n);
   } catch {
     // Currency code not recognized by the platform Intl tables — fall back
     // to plain number + devise suffix so the value still renders.
-    return `${new Intl.NumberFormat('fr-FR').format(n)} ${devise}`;
+    return `${new Intl.NumberFormat(intlLocale()).format(n)} ${devise}`;
   }
+}
+
+/** Money formatter bound to the establishment's currency (Configuration > devise). */
+export function useMoney(): (amount: number | string | null | undefined) => string {
+  const { branding } = useBranding();
+  return useCallback((amount) => formatMoney(amount, branding.devise || 'XOF'), [branding.devise]);
+}
+
+/** Date in the user's chosen language; '' for missing/invalid input. */
+export function formatDate(value: Date | string | number | null | undefined, opts?: Intl.DateTimeFormatOptions): string {
+  if (value === null || value === undefined || value === '') return '';
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(intlLocale(), opts);
 }

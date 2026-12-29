@@ -6,6 +6,7 @@ import {
   type DispoSlot, type AgendaException,
 } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
+import { intlLocale } from '../i18n';
 
 // 0=dimanche … 6=samedi (convention Date.getDay()). Affichés lundi → dimanche.
 const JOURS: { value: number; label: string }[] = [
@@ -154,7 +155,7 @@ export default function AgendaMedecin() {
           <tbody>
             {exceptions.map(e => (
               <tr key={e.id}>
-                <td>{new Date(e.date).toLocaleDateString('fr-FR')}</td>
+                <td>{new Date(e.date).toLocaleDateString(intlLocale())}</td>
                 <td><span className={`tag ${e.type === 'absence' ? 'tag-red' : 'tag-green'}`}>{e.type === 'absence' ? 'Absence' : 'Présence'}</span></td>
                 <td>{e.heure_debut && e.heure_fin ? `${e.heure_debut}–${e.heure_fin}` : 'Journée'}</td>
                 <td>{e.motif || '-'}</td>

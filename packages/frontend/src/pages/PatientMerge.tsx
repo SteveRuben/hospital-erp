@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { getPatientDuplicates, mergePatients } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
+import { intlLocale } from '../i18n';
 
 export default function PatientMerge() {
   const { showSnackbar } = useSnackbar();
@@ -43,7 +44,7 @@ export default function PatientMerge() {
               <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', gap: '1rem', alignItems: 'center' }}>
                 <div>
                   <div className="fw-600">{d.prenom1} {d.nom1}</div>
-                  <div className="text-muted" style={{ fontSize: '0.75rem' }}>ID: #{d.id1} {d.dob1 ? `• Né(e) le ${new Date(d.dob1).toLocaleDateString('fr-FR')}` : ''} {d.tel1 ? `• ${d.tel1}` : ''}</div>
+                  <div className="text-muted" style={{ fontSize: '0.75rem' }}>ID: #{d.id1} {d.dob1 ? `• Né(e) le ${new Date(d.dob1).toLocaleDateString(intlLocale())}` : ''} {d.tel1 ? `• ${d.tel1}` : ''}</div>
                 </div>
                 <div style={{ textAlign: 'center' }}>
                   <i className="bi bi-arrow-left-right" style={{ fontSize: '1.25rem', color: 'var(--cds-support-warning)' }}></i>
@@ -54,7 +55,7 @@ export default function PatientMerge() {
                 </div>
                 <div style={{ textAlign: 'right' }}>
                   <div className="fw-600">{d.prenom2} {d.nom2}</div>
-                  <div className="text-muted" style={{ fontSize: '0.75rem' }}>ID: #{d.id2} {d.dob2 ? `• Né(e) le ${new Date(d.dob2).toLocaleDateString('fr-FR')}` : ''} {d.tel2 ? `• ${d.tel2}` : ''}</div>
+                  <div className="text-muted" style={{ fontSize: '0.75rem' }}>ID: #{d.id2} {d.dob2 ? `• Né(e) le ${new Date(d.dob2).toLocaleDateString(intlLocale())}` : ''} {d.tel2 ? `• ${d.tel2}` : ''}</div>
                 </div>
               </div>
             </div>

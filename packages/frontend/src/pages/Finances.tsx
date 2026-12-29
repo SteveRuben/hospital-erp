@@ -4,10 +4,13 @@ import PatientTypeahead from '../components/PatientTypeahead';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import type { Recette, Depense, SortieFonds, ClotureCaisse, Service, Bilan } from '../types';
+import { useMoney } from '../components/format';
+import { intlLocale } from '../i18n';
 
 interface RefItem { code: string; libelle: string; par_defaut: boolean }
 
 export default function Finances() {
+  const fmt = useMoney();
   const { showSnackbar } = useSnackbar();
   const { confirm } = useConfirm();
   const [tab, setTab] = useState<'recettes' | 'depenses' | 'sorties' | 'clotures' | 'bilan'>('recettes');
@@ -102,7 +105,6 @@ export default function Finances() {
     }
   };
 
-  const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF' }).format(n);
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
@@ -138,7 +140,7 @@ export default function Finances() {
       {tab === 'recettes' && (
         <table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Montant</th><th>Paiement</th><th></th></tr></thead>
           <tbody>
-            {recettes.map(r => <tr key={r.id}><td>{new Date(r.date_recette).toLocaleDateString('fr-FR')}</td><td>{r.patient_prenom} {r.patient_nom}</td><td>{r.type_acte}</td><td className="text-success fw-600">{fmt(r.montant)}</td><td><span className="tag tag-gray">{r.mode_paiement}</span></td><td><button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Supprimer cette recette ?', variant: 'danger' }); if (ok) { await deleteRecette(r.id); loadData(); }}}><i className="bi bi-trash"></i></button></td></tr>)}
+            {recettes.map(r => <tr key={r.id}><td>{new Date(r.date_recette).toLocaleDateString(intlLocale())}</td><td>{r.patient_prenom} {r.patient_nom}</td><td>{r.type_acte}</td><td className="text-success fw-600">{fmt(r.montant)}</td><td><span className="tag tag-gray">{r.mode_paiement}</span></td><td><button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Supprimer cette recette ?', variant: 'danger' }); if (ok) { await deleteRecette(r.id); loadData(); }}}><i className="bi bi-trash"></i></button></td></tr>)}
             {recettes.length === 0 && <tr><td colSpan={6} className="table-empty"><i className="bi bi-cash-coin"></i>Aucune recette</td></tr>}
           </tbody>
         </table>
@@ -147,7 +149,7 @@ export default function Finances() {
       {tab === 'depenses' && (
         <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Nature</th><th>Fournisseur</th><th>Montant</th><th></th></tr></thead>
           <tbody>
-            {depenses.map(d => <tr key={d.id}><td>{new Date(d.date_depense).toLocaleDateString('fr-FR')}</td><td>{d.type_depense}</td><td>{d.nature}</td><td>{d.fournisseur}</td><td className="text-danger fw-600">{fmt(d.montant)}</td><td><button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Supprimer cette dépense ?', variant: 'danger' }); if (ok) { await deleteDepense(d.id); loadData(); }}}><i className="bi bi-trash"></i></button></td></tr>)}
+            {depenses.map(d => <tr key={d.id}><td>{new Date(d.date_depense).toLocaleDateString(intlLocale())}</td><td>{d.type_depense}</td><td>{d.nature}</td><td>{d.fournisseur}</td><td className="text-danger fw-600">{fmt(d.montant)}</td><td><button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Supprimer cette dépense ?', variant: 'danger' }); if (ok) { await deleteDepense(d.id); loadData(); }}}><i className="bi bi-trash"></i></button></td></tr>)}
             {depenses.length === 0 && <tr><td colSpan={6} className="table-empty"><i className="bi bi-wallet2"></i>Aucune dépense</td></tr>}
           </tbody>
         </table>
@@ -161,7 +163,7 @@ export default function Finances() {
       {tab === 'sorties' && (
         <table className="data-table"><thead><tr><th>Date</th><th>Motif</th><th>Bénéficiaire</th><th>Saisi par</th><th>Montant</th><th></th></tr></thead>
           <tbody>
-            {sorties.map(x => <tr key={x.id}><td>{new Date(x.date_sortie).toLocaleDateString('fr-FR')}</td><td>{x.motif}{x.depense_id ? <span className="tag tag-gray" style={{ marginLeft: '0.375rem' }}>Dépense</span> : null}{x.description ? <div className="text-muted" style={{ fontSize: '0.75rem' }}>{x.description}</div> : null}</td><td>{x.beneficiaire}</td><td>{[x.auteur_prenom, x.auteur_nom].filter(Boolean).join(' ')}</td><td className="text-danger fw-600">{fmt(x.montant)}</td><td style={{ whiteSpace: 'nowrap' }}><button className="btn-icon" title="Imprimer le bon" onClick={() => printRecu(x)}><i className="bi bi-printer"></i></button><button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Annuler cette sortie de fonds ?', variant: 'danger' }); if (ok) { try { await deleteSortieFonds(x.id); loadData(); } catch { showSnackbar('Erreur', 'error'); } }}}><i className="bi bi-trash"></i></button></td></tr>)}
+            {sorties.map(x => <tr key={x.id}><td>{new Date(x.date_sortie).toLocaleDateString(intlLocale())}</td><td>{x.motif}{x.depense_id ? <span className="tag tag-gray" style={{ marginLeft: '0.375rem' }}>Dépense</span> : null}{x.description ? <div className="text-muted" style={{ fontSize: '0.75rem' }}>{x.description}</div> : null}</td><td>{x.beneficiaire}</td><td>{[x.auteur_prenom, x.auteur_nom].filter(Boolean).join(' ')}</td><td className="text-danger fw-600">{fmt(x.montant)}</td><td style={{ whiteSpace: 'nowrap' }}><button className="btn-icon" title="Imprimer le bon" onClick={() => printRecu(x)}><i className="bi bi-printer"></i></button><button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Annuler cette sortie de fonds ?', variant: 'danger' }); if (ok) { try { await deleteSortieFonds(x.id); loadData(); } catch { showSnackbar('Erreur', 'error'); } }}}><i className="bi bi-trash"></i></button></td></tr>)}
             {sorties.length === 0 && <tr><td colSpan={6} className="table-empty"><i className="bi bi-box-arrow-up"></i>Aucune sortie de fonds</td></tr>}
           </tbody>
         </table>
@@ -170,7 +172,7 @@ export default function Finances() {
       {tab === 'clotures' && (
         <table className="data-table"><thead><tr><th>Date</th><th>Report</th><th>Recettes</th><th>Dépenses</th><th>Sorties</th><th>Théorique</th><th>Compté</th><th>Écart</th><th>Par</th><th></th></tr></thead>
           <tbody>
-            {clotures.map(c => <tr key={c.id}><td>{new Date(c.date_cloture).toLocaleDateString('fr-FR')}</td><td>{fmt(c.report)}</td><td className="text-success">{fmt(c.recettes)}</td><td className="text-danger">{fmt(c.depenses)}</td><td className="text-warning">{fmt(c.sorties)}</td><td>{fmt(c.solde_theorique)}</td><td className="fw-600">{fmt(c.solde_compte)}</td><td className={Number(c.ecart) === 0 ? '' : 'text-danger fw-600'} title={c.commentaire || ''}>{fmt(c.ecart)}</td><td>{[c.auteur_prenom, c.auteur_nom].filter(Boolean).join(' ')}</td><td><button className="btn-icon" title="Imprimer le bon de clôture" onClick={() => printClotureCaisse(c.id).catch(() => showSnackbar("Impossible d'ouvrir le bon de clôture", 'error'))}><i className="bi bi-printer"></i></button></td></tr>)}
+            {clotures.map(c => <tr key={c.id}><td>{new Date(c.date_cloture).toLocaleDateString(intlLocale())}</td><td>{fmt(c.report)}</td><td className="text-success">{fmt(c.recettes)}</td><td className="text-danger">{fmt(c.depenses)}</td><td className="text-warning">{fmt(c.sorties)}</td><td>{fmt(c.solde_theorique)}</td><td className="fw-600">{fmt(c.solde_compte)}</td><td className={Number(c.ecart) === 0 ? '' : 'text-danger fw-600'} title={c.commentaire || ''}>{fmt(c.ecart)}</td><td>{[c.auteur_prenom, c.auteur_nom].filter(Boolean).join(' ')}</td><td><button className="btn-icon" title="Imprimer le bon de clôture" onClick={() => printClotureCaisse(c.id).catch(() => showSnackbar("Impossible d'ouvrir le bon de clôture", 'error'))}><i className="bi bi-printer"></i></button></td></tr>)}
             {clotures.length === 0 && <tr><td colSpan={10} className="table-empty"><i className="bi bi-lock"></i>Aucune clôture de caisse</td></tr>}
           </tbody>
         </table>

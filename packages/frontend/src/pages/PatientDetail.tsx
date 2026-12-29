@@ -9,13 +9,15 @@ import FormRenderer from '../components/FormRenderer';
 import Cim10Input from '../components/Cim10Input';
 import { useBranding } from '../components/BrandingProvider';
 import { useSnackbar } from '../components/Snackbar';
-import { formatPhone } from '../components/format';
+import { formatPhone, useMoney } from '../components/format';
 import { listFormulaires, getFormulaireReponsesPatient, postFormulaireReponse, type Formulaire as FormulaireDef, type FormulaireReponse } from '../services/api';
+import { intlLocale } from '../i18n';
 
 const tabs = ['resume','vitaux','allergies','pathologies','prescriptions','vaccinations','notes','alertes','consultations','examens','finances','rendezvous','formulaires','timeline'];
 const tabLabels: Record<string,string> = { resume:'Résumé', vitaux:'Signes vitaux', allergies:'Allergies', pathologies:'Pathologies', prescriptions:'Prescriptions', vaccinations:'Vaccinations', notes:'Notes', alertes:'Alertes', consultations:'Consultations', examens:'Examens', finances:'Finances', rendezvous:'RDV', formulaires:'Formulaires', timeline:'Timeline' };
 
 export default function PatientDetail() {
+  const fmt = useMoney();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { branding } = useBranding();
@@ -65,7 +67,6 @@ export default function PatientDetail() {
     finally { setLoading(false); }
   };
 
-  const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF' }).format(n);
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
   if (!patient) return <div className="table-empty">Patient non trouvé</div>;
@@ -140,10 +141,10 @@ export default function PatientDetail() {
         {tab === 'vaccinations' && <VaccinationsTab data={vaccinations} patientId={patient.id} medecins={medecins} onRefresh={loadAll} showModal={showModal} setShowModal={setShowModal} />}
         {tab === 'notes' && <NotesTab data={notesData} patientId={patient.id} onRefresh={loadAll} showModal={showModal} setShowModal={setShowModal} />}
         {tab === 'alertes' && <AlertesTab data={alertes} patientId={patient.id} onRefresh={loadAll} showModal={showModal} setShowModal={setShowModal} />}
-        {tab === 'consultations' && <table className="data-table"><thead><tr><th>Date</th><th>Médecin</th><th>Service</th><th>Diagnostic</th></tr></thead><tbody>{hist?.consultations?.map((c:any) => <tr key={c.id}><td>{new Date(c.date_consultation).toLocaleDateString('fr-FR')}</td><td>Dr. {c.medecin_prenom} {c.medecin_nom}</td><td>{c.service_nom}</td><td>{c.diagnostic||'-'}</td></tr>)}{!hist?.consultations?.length && <tr><td colSpan={4} className="table-empty">Aucune</td></tr>}</tbody></table>}
-        {tab === 'examens' && <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Résultat</th><th>Prescrit par</th></tr></thead><tbody>{hist?.examens?.map((e:any) => <tr key={e.id}><td>{new Date(e.date_examen).toLocaleDateString('fr-FR')}</td><td>{e.type_examen}</td><td>{e.resultat||'-'}</td><td>{`${e.medecin_prenom ?? ''} ${e.medecin_nom ?? ''}`.trim() || '-'}</td></tr>)}{!hist?.examens?.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
-        {tab === 'finances' && <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Montant</th><th>Paiement</th></tr></thead><tbody>{hist?.recettes?.map((r:any) => <tr key={r.id}><td>{new Date(r.date_recette).toLocaleDateString('fr-FR')}</td><td>{r.type_acte}</td><td className="text-success fw-600">{fmt(r.montant)}</td><td><span className="tag tag-gray">{r.mode_paiement}</span></td></tr>)}{!hist?.recettes?.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
-        {tab === 'rendezvous' && <table className="data-table"><thead><tr><th>Date</th><th>Médecin</th><th>Motif</th><th>Statut</th></tr></thead><tbody>{rdvs.map(r => <tr key={r.id}><td>{new Date(r.date_rdv).toLocaleString('fr-FR')}</td><td>Dr. {r.medecin_prenom} {r.medecin_nom}</td><td>{r.motif||'-'}</td><td><span className={`tag ${r.statut==='termine'?'tag-green':r.statut==='annule'?'tag-red':'tag-blue'}`}>{r.statut}</span></td></tr>)}{!rdvs.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
+        {tab === 'consultations' && <table className="data-table"><thead><tr><th>Date</th><th>Médecin</th><th>Service</th><th>Diagnostic</th></tr></thead><tbody>{hist?.consultations?.map((c:any) => <tr key={c.id}><td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td><td>Dr. {c.medecin_prenom} {c.medecin_nom}</td><td>{c.service_nom}</td><td>{c.diagnostic||'-'}</td></tr>)}{!hist?.consultations?.length && <tr><td colSpan={4} className="table-empty">Aucune</td></tr>}</tbody></table>}
+        {tab === 'examens' && <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Résultat</th><th>Prescrit par</th></tr></thead><tbody>{hist?.examens?.map((e:any) => <tr key={e.id}><td>{new Date(e.date_examen).toLocaleDateString(intlLocale())}</td><td>{e.type_examen}</td><td>{e.resultat||'-'}</td><td>{`${e.medecin_prenom ?? ''} ${e.medecin_nom ?? ''}`.trim() || '-'}</td></tr>)}{!hist?.examens?.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
+        {tab === 'finances' && <table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Montant</th><th>Paiement</th></tr></thead><tbody>{hist?.recettes?.map((r:any) => <tr key={r.id}><td>{new Date(r.date_recette).toLocaleDateString(intlLocale())}</td><td>{r.type_acte}</td><td className="text-success fw-600">{fmt(r.montant)}</td><td><span className="tag tag-gray">{r.mode_paiement}</span></td></tr>)}{!hist?.recettes?.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
+        {tab === 'rendezvous' && <table className="data-table"><thead><tr><th>Date</th><th>Médecin</th><th>Motif</th><th>Statut</th></tr></thead><tbody>{rdvs.map(r => <tr key={r.id}><td>{new Date(r.date_rdv).toLocaleString(intlLocale())}</td><td>Dr. {r.medecin_prenom} {r.medecin_nom}</td><td>{r.motif||'-'}</td><td><span className={`tag ${r.statut==='termine'?'tag-green':r.statut==='annule'?'tag-red':'tag-blue'}`}>{r.statut}</span></td></tr>)}{!rdvs.length && <tr><td colSpan={4} className="table-empty">Aucun</td></tr>}</tbody></table>}
         {tab === 'formulaires' && <FormulairesTab patientId={patient.id} />}
         {tab === 'timeline' && <TimelineTab hist={hist} fmt={fmt} />}
       </div>
@@ -163,7 +164,7 @@ function ResumeTab({ patient, dob, hist, rdvs, vitaux, allergies, pathologies, f
       <div className="tile">
         <h4 className="pd-section-title mb-3">Informations</h4>
         <div className="grid-2">
-          <div><span className="form-label">Date naissance</span><p>{dob ? new Date(dob).toLocaleDateString('fr-FR') : '-'}</p></div>
+          <div><span className="form-label">Date naissance</span><p>{dob ? new Date(dob).toLocaleDateString(intlLocale()) : '-'}</p></div>
           <div><span className="form-label">Adresse</span><p>{patient.adresse || '-'}</p></div>
           <div><span className="form-label">Profession</span><p>{patient.profession || '-'}</p></div>
           <div><span className="form-label">Contact urgence</span><p>{(() => {
@@ -311,7 +312,7 @@ function AttributionTile({ patientId, attributions, medecins, user, onRefresh }:
           {cloturees.map(a => (
             <div className="pd-history-item" key={a.id}>
               Dr. {a.medecin_prenom} {a.medecin_nom}
-              <span className="text-muted"> — clôturée {a.date_cloture ? new Date(a.date_cloture).toLocaleDateString('fr-FR') : ''}</span>
+              <span className="text-muted"> — clôturée {a.date_cloture ? new Date(a.date_cloture).toLocaleDateString(intlLocale()) : ''}</span>
               {a.motif_cloture && <div className="text-muted text-xs">{a.motif_cloture}</div>}
             </div>
           ))}
@@ -328,7 +329,7 @@ function VitauxTab({ data, patientId, medecins, onRefresh, showModal, setShowMod
     <div>
       <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Signes vitaux</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vitaux')}><i className="bi bi-plus"></i> Mesure</button></div>
       <table className="data-table"><thead><tr><th>Date</th><th>T°</th><th>TA</th><th>Pouls</th><th>SpO2</th><th>Poids</th><th>Taille</th></tr></thead>
-        <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_mesure).toLocaleString('fr-FR')}</td><td>{v.temperature ? `${v.temperature}°C` : '-'}</td><td>{v.tension_systolique ? `${v.tension_systolique}/${v.tension_diastolique}` : '-'}</td><td>{v.pouls || '-'}</td><td>{v.saturation_o2 ? `${v.saturation_o2}%` : '-'}</td><td>{v.poids ? `${v.poids}kg` : '-'}</td><td>{v.taille ? `${v.taille}cm` : '-'}</td></tr>)}
+        <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_mesure).toLocaleString(intlLocale())}</td><td>{v.temperature ? `${v.temperature}°C` : '-'}</td><td>{v.tension_systolique ? `${v.tension_systolique}/${v.tension_diastolique}` : '-'}</td><td>{v.pouls || '-'}</td><td>{v.saturation_o2 ? `${v.saturation_o2}%` : '-'}</td><td>{v.poids ? `${v.poids}kg` : '-'}</td><td>{v.taille ? `${v.taille}cm` : '-'}</td></tr>)}
         {!data.length && <tr><td colSpan={7} className="table-empty">Aucune mesure</td></tr>}</tbody>
       </table>
       {showModal === 'vitaux' && (
@@ -385,7 +386,7 @@ function PathologiesTab({ data, patientId, onRefresh, showModal, setShowModal }:
     <div>
       <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Pathologies</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('pathologie')}><i className="bi bi-plus"></i> Pathologie</button></div>
       <table className="data-table"><thead><tr><th>Nom</th><th>Code CIM</th><th>Statut</th><th>Début</th><th>Notes</th></tr></thead>
-        <tbody>{data.map((p:any) => <tr key={p.id}><td>{p.nom}</td><td>{p.code_cim||'-'}</td><td><span className={`tag ${p.statut==='active'?'tag-red':p.statut==='resolue'?'tag-green':'tag-gray'}`}>{p.statut}</span></td><td>{p.date_debut ? new Date(p.date_debut).toLocaleDateString('fr-FR') : '-'}</td><td>{p.notes||'-'}</td></tr>)}
+        <tbody>{data.map((p:any) => <tr key={p.id}><td>{p.nom}</td><td>{p.code_cim||'-'}</td><td><span className={`tag ${p.statut==='active'?'tag-red':p.statut==='resolue'?'tag-green':'tag-gray'}`}>{p.statut}</span></td><td>{p.date_debut ? new Date(p.date_debut).toLocaleDateString(intlLocale()) : '-'}</td><td>{p.notes||'-'}</td></tr>)}
         {!data.length && <tr><td colSpan={5} className="table-empty">Aucune pathologie</td></tr>}</tbody>
       </table>
       {showModal === 'pathologie' && (
@@ -517,7 +518,7 @@ function VaccinationsTab({ data, patientId, medecins, onRefresh, showModal, setS
     <div>
       <div className="d-flex justify-between align-center mb-2"><h3 className="pd-tab-title">Vaccinations</h3><button className="btn-primary btn-sm" onClick={() => setShowModal('vaccination')}><i className="bi bi-plus"></i> Vaccination</button></div>
       <table className="data-table"><thead><tr><th>Date</th><th>Vaccin</th><th>Dose</th><th>Lot</th><th>Site</th><th>Rappel</th></tr></thead>
-        <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_vaccination).toLocaleDateString('fr-FR')}</td><td className="fw-600">{v.vaccin}</td><td>{v.dose||'-'}</td><td>{v.lot||'-'}</td><td>{v.site_injection||'-'}</td><td>{v.date_rappel ? new Date(v.date_rappel).toLocaleDateString('fr-FR') : '-'}</td></tr>)}
+        <tbody>{data.map((v:any) => <tr key={v.id}><td>{new Date(v.date_vaccination).toLocaleDateString(intlLocale())}</td><td className="fw-600">{v.vaccin}</td><td>{v.dose||'-'}</td><td>{v.lot||'-'}</td><td>{v.site_injection||'-'}</td><td>{v.date_rappel ? new Date(v.date_rappel).toLocaleDateString(intlLocale()) : '-'}</td></tr>)}
         {!data.length && <tr><td colSpan={6} className="table-empty">Aucune vaccination</td></tr>}</tbody>
       </table>
       {showModal === 'vaccination' && (
@@ -552,7 +553,7 @@ function NotesTab({ data, patientId, onRefresh, showModal, setShowModal }: any) 
         <div key={n.id} className="tile mb-1">
           <div className="d-flex justify-between align-center mb-1">
             <div className="d-flex align-center gap-1"><span className={`tag ${typeColors[n.type_note]||'tag-gray'}`}>{n.type_note}</span><strong>{n.titre || 'Sans titre'}</strong></div>
-            <span className="text-muted text-xs">{new Date(n.created_at).toLocaleString('fr-FR')} — {n.auteur_prenom} {n.auteur_nom}</span>
+            <span className="text-muted text-xs">{new Date(n.created_at).toLocaleString(intlLocale())} — {n.auteur_prenom} {n.auteur_nom}</span>
           </div>
           <p className="text-md"><MentionContent content={n.contenu} mentions={n.mentions} /></p>
         </div>
@@ -627,7 +628,7 @@ function TimelineTab({ hist, fmt }: any) {
     ...(hist?.pathologies?.map((p: any) => ({ date: p.created_at, title: `Pathologie — ${p.nom}`, detail: `${p.statut}${p.code_cim ? ' • CIM ' + p.code_cim : ''}`, icon: 'bi-heart-pulse', color: '#da1e28' })) || []),
     ...(hist?.prescriptions?.map((p: any) => ({ date: p.created_at, title: `Prescription — ${p.medicament}${medecinLabel(p.medecin_prenom, p.medecin_nom)}`, detail: [p.dosage, p.frequence, p.duree].filter(Boolean).join(' • '), icon: 'bi-capsule', color: '#1192e8' })) || []),
     ...(hist?.ordonnances?.map((o: any) => ({ date: o.created_at, title: `Ordonnance${medecinLabel(o.medecin_prenom, o.medecin_nom)}`, detail: o.notes || o.statut, icon: 'bi-receipt', color: '#0043ce' })) || []),
-    ...(hist?.vaccinations?.map((v: any) => ({ date: v.date_vaccination, title: `Vaccination — ${v.vaccin}`, detail: `${v.dose || ''}${v.date_rappel ? ' • Rappel ' + new Date(v.date_rappel).toLocaleDateString('fr-FR') : ''}`, icon: 'bi-shield-plus', color: '#198038' })) || []),
+    ...(hist?.vaccinations?.map((v: any) => ({ date: v.date_vaccination, title: `Vaccination — ${v.vaccin}`, detail: `${v.dose || ''}${v.date_rappel ? ' • Rappel ' + new Date(v.date_rappel).toLocaleDateString(intlLocale()) : ''}`, icon: 'bi-shield-plus', color: '#198038' })) || []),
     ...(hist?.alertes?.map((a: any) => ({ date: a.created_at, title: `Alerte ${a.severite} — ${a.type_alerte || 'générale'}${auteurLabel(a.created_prenom, a.created_nom)}`, detail: a.message, icon: 'bi-bell-fill', color: '#fa4d56' })) || []),
     ...(hist?.rendez_vous?.map((r: any) => ({ date: r.date_rdv, title: `Rendez-vous${r.service_nom ? ' — ' + r.service_nom : ''}${medecinLabel(r.medecin_prenom, r.medecin_nom)}`, detail: `${r.statut}${r.motif ? ' • ' + r.motif : ''}`, icon: 'bi-calendar-event', color: '#0f62fe' })) || []),
     ...(hist?.vitaux?.map((v: any) => ({ date: v.date_mesure, title: 'Signes vitaux', detail: [v.temperature && `T° ${v.temperature}`, (v.tension_systolique && v.tension_diastolique) && `TA ${v.tension_systolique}/${v.tension_diastolique}`, v.pouls && `P ${v.pouls}`, v.poids && `${v.poids}kg`, v.glycemie && `Glyc ${v.glycemie}`].filter(Boolean).join(' • '), icon: 'bi-activity', color: '#8a3ffc' })) || []),
@@ -646,7 +647,7 @@ function TimelineTab({ hist, fmt }: any) {
     <div className="timeline">
       {timeline.map((item, i) => (
         <div className="timeline-item" key={i}>
-          <div className="timeline-date">{new Date(item.date).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>
+          <div className="timeline-date">{new Date(item.date).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' })}</div>
           <div className="timeline-content">
             <div className="d-flex align-center gap-1"><i className={`bi ${item.icon}`} style={{ color: item.color }}></i><strong>{item.title}</strong></div>
             {item.detail && <p className="text-muted text-sm mt-1">{item.detail}</p>}
@@ -718,7 +719,7 @@ function FormulairesTab({ patientId }: { patientId: number }) {
           <tbody>
             {reponses.map(r => (
               <tr key={r.id}>
-                <td>{new Date(r.createdAt).toLocaleString('fr-FR')}</td>
+                <td>{new Date(r.createdAt).toLocaleString(intlLocale())}</td>
                 <td>{r.formulaire_nom ?? '—'}</td>
                 <td>{r.rempli_par_prenom ?? ''} {r.rempli_par_nom ?? ''}</td>
                 <td><button className="btn-ghost btn-sm" onClick={() => setViewing(r)}><i className="bi bi-eye"></i> Voir</button></td>
@@ -734,7 +735,7 @@ function FormulairesTab({ patientId }: { patientId: number }) {
             <div className="modal-header"><h3>{viewing.formulaire_nom ?? 'Réponse'}</h3><button className="btn-icon" onClick={() => setViewing(null)}><i className="bi bi-x-lg"></i></button></div>
             <div className="modal-body">
               <p className="text-muted text-xs mb-3">
-                {new Date(viewing.createdAt).toLocaleString('fr-FR')} — {viewing.rempli_par_prenom ?? ''} {viewing.rempli_par_nom ?? ''}
+                {new Date(viewing.createdAt).toLocaleString(intlLocale())} — {viewing.rempli_par_prenom ?? ''} {viewing.rempli_par_nom ?? ''}
               </p>
               <dl className="pd-dl">
                 {(viewing.schema?.fields ?? []).map(f => (

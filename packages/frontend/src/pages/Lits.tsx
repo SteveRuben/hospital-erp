@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getPavillons, createPavillon, getLits, createLit, updateLitStatut, getHospitalisations, sortieHospitalisation, getLitsStats, getPatients, getMedecins, getServices, printResumeSortie } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import type { Patient, Medecin, Service } from '../types';
+import { intlLocale } from '../i18n';
 
 const statutLit: Record<string, { label: string; tag: string }> = { disponible: { label: 'Disponible', tag: 'tag-green' }, occupe: { label: 'Occupé', tag: 'tag-red' }, maintenance: { label: 'Maintenance', tag: 'tag-yellow' }, reserve: { label: 'Réservé', tag: 'tag-blue' } };
 const typeLit: Record<string, string> = { standard: 'Standard', soins_intensifs: 'Soins intensifs', pediatrique: 'Pédiatrique', maternite: 'Maternité', isolement: 'Isolement' };
@@ -80,7 +81,7 @@ export default function Lits() {
       {tab === 'hospitalisations' && (
         <table className="data-table"><thead><tr><th>Patient</th><th>Lit</th><th>Pavillon</th><th>Médecin</th><th>Service</th><th>Admission</th><th>Actions</th></tr></thead>
           <tbody>{hosps.map((h: any) => (
-            <tr key={h.id}><td className="fw-600">{h.patient_prenom} {h.patient_nom}</td><td>{h.lit_numero || '-'}</td><td>{h.pavillon_nom || '-'}</td><td>Dr. {h.medecin_prenom} {h.medecin_nom}</td><td>{h.service_nom || '-'}</td><td>{new Date(h.date_admission).toLocaleDateString('fr-FR')}</td>
+            <tr key={h.id}><td className="fw-600">{h.patient_prenom} {h.patient_nom}</td><td>{h.lit_numero || '-'}</td><td>{h.pavillon_nom || '-'}</td><td>Dr. {h.medecin_prenom} {h.medecin_nom}</td><td>{h.service_nom || '-'}</td><td>{new Date(h.date_admission).toLocaleDateString(intlLocale())}</td>
               <td>
                 <button className="btn-ghost btn-sm" onClick={() => handleSortie(h.id)} title="Marquer la sortie">Sortie ✓</button>
                 <button className="btn-ghost btn-sm" onClick={() => printResumeSortie(h.id)} title="Imprimer le résumé de sortie"><i className="bi bi-printer"></i></button>

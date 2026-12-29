@@ -4,6 +4,7 @@ import { getRendezVous, updateRendezVousStatut, deleteRendezVous, getMedecins, g
 import type { RendezVous as RDV, Medecin, Service } from '../types';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
+import { intlLocale } from '../i18n';
 
 const statutConfig: Record<string, { label: string; tag: string }> = {
   planifie: { label: 'Planifié', tag: 'tag-gray' },
@@ -117,7 +118,7 @@ export default function RendezVous() {
                     )}
                     {booked.map(r => (
                       <span key={r.id} className="tag tag-blue" style={{ fontSize: '0.6875rem' }} title={`${r.patient_prenom ?? ''} ${r.patient_nom ?? ''} — ${statutConfig[r.statut]?.label ?? r.statut}`}>
-                        <i className="bi bi-calendar-check"></i> {new Date(r.date_rdv).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} {r.patient_prenom} {r.patient_nom}
+                        <i className="bi bi-calendar-check"></i> {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })} {r.patient_prenom} {r.patient_nom}
                       </span>
                     ))}
                     {free.map(c => (
@@ -145,7 +146,7 @@ export default function RendezVous() {
           {rdvs.map(r => (
             <tr key={r.id}>
               <td>
-                {new Date(r.date_rdv).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}
+                {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}
                 {(r as any).priorite === 'urgent' && <span className="tag tag-red" style={{ marginLeft: '0.375rem', fontSize: '0.5625rem' }}>URGENT</span>}
                 {(r as any).priorite === 'prioritaire' && <span className="tag tag-orange" style={{ marginLeft: '0.375rem', fontSize: '0.5625rem' }}>prio.</span>}
               </td>

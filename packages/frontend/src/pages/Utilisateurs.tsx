@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import type { User } from '../types';
+import { intlLocale } from '../i18n';
 
 interface AdminUser extends User { suspended?: boolean; suspended_at?: string | null; created_at?: string }
 
@@ -113,11 +114,11 @@ export default function Utilisateurs() {
               <td><span className={`tag ${roleConfig[u.role]?.tag || 'tag-gray'}`}>{roleConfig[u.role]?.label || u.role}</span></td>
               <td>
                 {u.suspended
-                  ? <span className="tag tag-red" title={u.suspended_at ? `Suspendu le ${new Date(u.suspended_at).toLocaleString('fr-FR')}` : ''}>Suspendu</span>
+                  ? <span className="tag tag-red" title={u.suspended_at ? `Suspendu le ${new Date(u.suspended_at).toLocaleString(intlLocale())}` : ''}>Suspendu</span>
                   : <span className="tag tag-green">Actif</span>}
               </td>
               <td>{u.telephone || '-'}</td>
-              <td>{u.created_at ? new Date(u.created_at).toLocaleDateString('fr-FR') : '-'}</td>
+              <td>{u.created_at ? new Date(u.created_at).toLocaleDateString(intlLocale()) : '-'}</td>
               <td style={{ whiteSpace: 'nowrap' }}>
                 <button className="btn-icon" title="Modifier" onClick={() => navigate(`/app/utilisateurs/${u.id}/modifier`)}><i className="bi bi-pencil"></i></button>
                 <button className="btn-icon" title="Voir l'activité" onClick={() => setActivityTarget(u)}><i className="bi bi-clock-history"></i></button>
@@ -247,7 +248,7 @@ function ActivityDrawer({ target, onClose }: { target: AdminUser; onClose: () =>
               <tbody>
                 {entries.map(e => (
                   <tr key={e.id}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{new Date(e.createdAt).toLocaleString('fr-FR')}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{new Date(e.createdAt).toLocaleString(intlLocale())}</td>
                     <td>
                       {e.direction === 'by'
                         ? <span className="tag tag-blue" title="Action faite par l'utilisateur">par</span>

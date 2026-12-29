@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getFacility } from '../services/api';
 import type { Facility } from '../types';
+import { intlLocale } from '../i18n';
 
 const typeOptions = [
   { value: 'hopital', label: 'Hôpital' },
@@ -64,7 +65,7 @@ export default function FacilityDetail() {
             <div><span className="form-label">Type</span><p><span className="tag tag-blue">{typeLabel}</span></p></div>
             <div><span className="form-label">Statut</span><p>{facility.actif !== false ? <span className="tag tag-green">Actif</span> : <span className="tag tag-gray">Inactif</span>}</p></div>
             <div><span className="form-label">Parent</span><p>{facility.parent?.nom || '— Établissement principal —'}</p></div>
-            <div><span className="form-label">Créé le</span><p>{facility.created_at ? new Date(facility.created_at).toLocaleDateString('fr-FR') : '-'}</p></div>
+            <div><span className="form-label">Créé le</span><p>{facility.created_at ? new Date(facility.created_at).toLocaleDateString(intlLocale()) : '-'}</p></div>
           </div>
         </div>
 

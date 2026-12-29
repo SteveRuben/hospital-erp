@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import api from '../services/api';
 import { useBranding } from '../components/BrandingProvider';
 import { formatMoney } from '../components/format';
+import { intlLocale } from '../i18n';
 
 type Granularity = 'week' | 'month' | 'year';
 type LaboGranularity = 'day' | 'week' | 'month' | 'year';
@@ -56,7 +57,7 @@ export default function Rapports() {
     } catch (err) { console.error(err); }
   };
 
-  const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
+  const fmt = (n: number) => new Intl.NumberFormat(intlLocale()).format(n);
   const money = (n: number | string) => formatMoney(typeof n === 'string' ? Number(n) : n, branding.devise);
   const maxVal = (arr: any[], key: string) => Math.max(...arr.map(a => parseFloat(a[key]) || 0), 1);
 

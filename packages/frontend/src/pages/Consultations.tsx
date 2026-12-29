@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getConsultations, deleteConsultation } from '../services/api';
 import { useConfirm } from '../components/ConfirmDialog';
 import type { Consultation } from '../types';
+import { intlLocale } from '../i18n';
 
 export default function Consultations() {
   const [consultations, setConsultations] = useState<Consultation[]>([]);
@@ -37,7 +38,7 @@ export default function Consultations() {
           <tbody>
             {consultations.map((c: any) => (
               <tr key={c.id}>
-                <td>{new Date(c.date_consultation).toLocaleDateString('fr-FR')}</td>
+                <td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td>
                 <td>{c.patient_prenom} {c.patient_nom}</td>
                 <td>Dr. {c.medecin_prenom} {c.medecin_nom}</td>
                 <td>{c.service_nom || '-'}</td>

@@ -7,6 +7,8 @@ import {
 } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import { AuthContext } from '../App';
+import { useMoney } from '../components/format';
+import { intlLocale } from '../i18n';
 
 const STATUT_TAG: Record<PriseEnChargeRow['statut'], string> = {
   en_attente: 'tag-orange',
@@ -21,10 +23,9 @@ const STATUT_LABEL: Record<PriseEnChargeRow['statut'], string> = {
   refusee:    'Refusée',
 };
 
-const fmt = (n: number | string) =>
-  new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 }).format(Number(n));
 
 export default function Assurances() {
+  const fmt = useMoney();
   const navigate = useNavigate();
   const { user } = useContext(AuthContext);
   const { showSnackbar } = useSnackbar();
@@ -138,7 +139,7 @@ export default function Assurances() {
             <tbody>
               {pec.map(p => (
                 <tr key={p.id}>
-                  <td>{new Date(p.createdAt).toLocaleDateString('fr-FR')}</td>
+                  <td>{new Date(p.createdAt).toLocaleDateString(intlLocale())}</td>
                   <td className="fw-600" style={{ cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${p.patientId}`)}>
                     {p.patient_prenom} {p.patient_nom}
                     {p.patient_reference && <span className="text-muted" style={{ marginLeft: '0.375rem', fontSize: '0.6875rem' }}>{p.patient_reference}</span>}

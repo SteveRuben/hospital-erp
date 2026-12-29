@@ -2,12 +2,15 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getDashboard } from '../services/api';
 import type { DashboardStats } from '../types';
+import { useMoney } from '../components/format';
+import { intlLocale } from '../i18n';
 
 const REFRESH_INTERVAL = 30_000;
 
 const currentMonth = () => new Date().toISOString().slice(0, 7);
 
 export default function Dashboard() {
+  const formatCurrency = useMoney();
   const [data, setData] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -36,18 +39,17 @@ export default function Dashboard() {
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
-  const formatCurrency = (num: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF' }).format(num);
 
   return (
     <div>
       <div className="page-header">
         <h1 className="page-title">Dashboard</h1>
         <div className="page-header-actions">
-          {lastUpdated && <span className="text-muted text-xs">Mis à jour {lastUpdated.toLocaleTimeString('fr-FR')}</span>}
+          {lastUpdated && <span className="text-muted text-xs">Mis à jour {lastUpdated.toLocaleTimeString(intlLocale())}</span>}
           <button className="btn-secondary btn-sm" onClick={() => loadData(true)} disabled={refreshing} title="Actualiser">
             <i className={`bi ${refreshing ? 'bi-arrow-repeat spin' : 'bi-arrow-clockwise'}`}></i> Actualiser
           </button>
-          <span className="text-muted">{new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+          <span className="text-muted">{new Date().toLocaleDateString(intlLocale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
         </div>
       </div>
       <div className="row g-3 mb-4">

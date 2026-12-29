@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../services/api';
+import { intlLocale } from '../i18n';
 
 interface Posture {
   encryption: { enabled: boolean; keyConfigured: boolean };
@@ -120,7 +121,7 @@ export default function Securite() {
             <tbody>
               {posture.audit.recentEntries.map(entry => (
                 <tr key={entry.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(entry.createdAt).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(entry.createdAt).toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
                   <td>{entry.username || '-'}</td>
                   <td><span className={`tag ${entry.action === 'login' ? 'tag-blue' : entry.action === 'delete' ? 'tag-red' : entry.action === 'create' ? 'tag-green' : 'tag-gray'}`} style={{ fontSize: '0.5625rem' }}>{entry.action}</span></td>
                   <td className="text-muted">{entry.tableName || '-'}</td>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { intlLocale } from '../i18n';
 
 interface GardeData {
   user: { id: number; role: string };
@@ -55,7 +56,7 @@ export default function Garde() {
       </div>
 
       <p className="text-muted" style={{ fontSize: '0.8125rem', marginBottom: '1rem' }}>
-        Activité depuis le {new Date(data.since).toLocaleString('fr-FR')} ({data.window_hours}h).
+        Activité depuis le {new Date(data.since).toLocaleString(intlLocale())} ({data.window_hours}h).
       </p>
 
       <div className="grid-3 mb-3">
@@ -86,7 +87,7 @@ export default function Garde() {
                   <td className="fw-600">{e.patient_prenom} {e.patient_nom}</td>
                   <td>{e.type_examen}</td>
                   <td><span className="tag tag-gray">{e.statut}</span></td>
-                  <td>{new Date(e.date_examen).toLocaleDateString('fr-FR')}</td>
+                  <td>{new Date(e.date_examen).toLocaleDateString(intlLocale())}</td>
                 </tr>
               ))}
             </tbody>
@@ -121,7 +122,7 @@ export default function Garde() {
               <div key={l.id} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--cds-ui-03)', cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${l.patient_id}#examens`)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
                   <span className="fw-600">{l.patient_prenom} {l.patient_nom}</span>
-                  <span className="text-muted" style={{ fontSize: '0.6875rem' }}>{new Date(l.date_examen).toLocaleDateString('fr-FR')}</span>
+                  <span className="text-muted" style={{ fontSize: '0.6875rem' }}>{new Date(l.date_examen).toLocaleDateString(intlLocale())}</span>
                 </div>
                 <div className="text-muted" style={{ fontSize: '0.75rem' }}>{l.type_examen}</div>
                 {l.resultat && <div style={{ fontSize: '0.75rem', marginTop: '0.125rem' }}>{l.resultat.substring(0, 120)}{l.resultat.length > 120 ? '…' : ''}</div>}
@@ -142,7 +143,7 @@ export default function Garde() {
                   <span className={`tag ${h.statut === 'deces' ? 'tag-red' : h.statut === 'transfere' ? 'tag-orange' : 'tag-gray'}`} style={{ fontSize: '0.625rem' }}>{h.statut}</span>
                 </div>
                 <div className="text-muted" style={{ fontSize: '0.6875rem' }}>
-                  {h.date_sortie ? new Date(h.date_sortie).toLocaleString('fr-FR') : ''}
+                  {h.date_sortie ? new Date(h.date_sortie).toLocaleString(intlLocale()) : ''}
                 </div>
               </div>
             ))

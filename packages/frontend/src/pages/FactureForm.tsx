@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { getTarifs, createFacture } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import PatientTypeahead from '../components/PatientTypeahead';
+import { useMoney } from '../components/format';
 
 interface Ligne {
   tarif_id: string;
@@ -11,9 +12,9 @@ interface Ligne {
   prix_unitaire: number;
 }
 
-const fmt = (n: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF' }).format(n);
 
 export default function FactureForm() {
+  const fmt = useMoney();
   const navigate = useNavigate();
   const { showSnackbar } = useSnackbar();
   const [patientId, setPatientId] = useState('');

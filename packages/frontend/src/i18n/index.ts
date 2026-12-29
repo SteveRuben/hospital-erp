@@ -50,6 +50,10 @@ export const setLocale = (locale: Locale): void => {
 
 export const getLocale = (): Locale => currentLocale;
 
+const INTL_TAGS: Record<Locale, string> = { fr: 'fr-FR', en: 'en-GB', es: 'es-ES', pt: 'pt-PT' };
+/** BCP 47 tag for Intl / toLocale*String in the user's chosen language. */
+export const intlLocale = (): string => INTL_TAGS[currentLocale];
+
 export const availableLocales: Array<{ code: Locale; label: string }> = [
   { code: 'fr', label: 'Français' },
   { code: 'en', label: 'English' },

@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../App';
 import { getMyHabilitations, getMenuConfig, getStockAlerts } from '../services/api';
 import { useSnackbar } from './Snackbar';
@@ -36,7 +36,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const { showSnackbar } = useSnackbar();
   const { branding } = useBranding();
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
   const [menuGroups, setMenuGroups] = useState<Array<{ label: string; items: MenuItemDB[] }>>([]);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [showHandleDialog, setShowHandleDialog] = useState(false);
@@ -246,7 +246,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <button onClick={() => setShowOnboarding(true)} className="btn-primary btn-sm">Configurer maintenant</button>
           </div>
         )}
-        {children}
+        {/* Keyed by language: the page remounts on a switch, so dates and
+            labels in components that do not subscribe to it redraw too. */}
+        <Fragment key={locale}>{children}</Fragment>
       </main>
     </>
   );
