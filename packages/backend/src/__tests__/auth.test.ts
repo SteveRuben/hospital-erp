@@ -226,3 +226,13 @@ describe('Auth integration — security guarantees', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('Content-Security-Policy', () => {
+  it('connect-src no longer allows the Google/jsDelivr CDNs (fonts and CSS are self-hosted)', async () => {
+    const res = await request(app).get('/api/auth/me');
+    const csp = String(res.headers['content-security-policy'] ?? '');
+    const connect = csp.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src')) ?? '';
+    expect(connect).toContain("'self'");
+    expect(connect).not.toMatch(/googleapis|gstatic|jsdelivr/);
+  });
+});
