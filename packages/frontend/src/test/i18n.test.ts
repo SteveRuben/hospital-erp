@@ -30,7 +30,7 @@ export const TRANSLATED_FILES = [
   'pages/ConsultationForm.tsx',
   'pages/RendezVous.tsx',
   'pages/RendezVousForm.tsx',
-  'components/PatientTypeahead.tsx',
+  'components/PatientTypeahead.tsx', 'pages/Laboratoire.tsx', 'pages/ExamenForm.tsx', 'components/ExamenFichiers.tsx',
 ];
 
 describe('i18n dictionaries', () => {

@@ -1,11 +1,18 @@
-import { useState, useEffect, useRef, useContext } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { AuthContext } from '../App';
 import {
-  createExamen, updateExamen, getExamen, searchPatientsForOrdering,
+  createExamen, updateExamen, getExamen,
   getExamenTypesForPatient, getTarifsByCategorie, type TarifRow, getPatient,
   getMedecins,
 } from '../services/api';
+import PatientTypeahead from '../components/PatientTypeahead';
+import { useBranding } from '../components/BrandingProvider';
+import { formatMoney } from '../components/format';
+import { localISODate } from '../lib/localDate';
+import { t } from '../i18n';
+
+const PRIORITIES = ['urgent', 'prioritaire', 'normal'] as const;
 
 interface MedecinOption { id: number; nom: string; prenom: string }
 
@@ -13,7 +20,7 @@ interface MedecinOption { id: number; nom: string; prenom: string }
  * Examen creation/edit form.
  *
  * Improvements over the original select-of-everything form:
- *   - Patient typeahead by name OR reference (PAT-…). No more 1000-row select.
+ *   - Patient search by name OR reference (PAT-…), shared PatientTypeahead.
  *   - Type d'examen as a combobox: free typing + suggestions drawn from the
  *     standard list AND the patient's previous exam types. Picking from
  *     either is a one-click insertion.
@@ -21,16 +28,12 @@ interface MedecinOption { id: number; nom: string; prenom: string }
  *     matches (case-insensitive libellé). Manual override is still possible.
  */
 
-interface PatientSuggestion {
-  id: number; nom: string; prenom: string; telephone?: string | null;
-  referenceId?: string | null;
-}
-
 export default function ExamenForm() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { user } = useContext(AuthContext);
+  const { branding } = useBranding();
   // Si l'utilisateur connecté est médecin, c'est lui le prescripteur (pas de
   // champ). Sinon (laborantin/admin/réception) il doit désigner le médecin.
   const isMedecin = user?.role === 'medecin';
@@ -47,7 +50,8 @@ export default function ExamenForm() {
     patient_label: '',
     type_examen: '',
     resultat: '',
-    date_examen: new Date().toISOString().substring(0, 10),
+    // Local calendar day: the UTC day is yesterday just after midnight east of UTC.
+    date_examen: localISODate(),
     montant: '',
     priorite: 'normal' as 'urgent' | 'prioritaire' | 'normal',
     demandeur_id: '',
@@ -58,12 +62,6 @@ export default function ExamenForm() {
   // Liste des médecins pour le sélecteur de prescripteur (uniquement
   // chargée quand l'utilisateur connecté n'est pas lui-même médecin).
   const [medecins, setMedecins] = useState<MedecinOption[]>([]);
-
-  // Patient typeahead
-  const [patientQuery, setPatientQuery] = useState('');
-  const [patientResults, setPatientResults] = useState<PatientSuggestion[]>([]);
-  const [patientOpen, setPatientOpen] = useState(false);
-  const patientTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // Type d'examen combobox
   const [typeOpen, setTypeOpen] = useState(false);
@@ -97,14 +95,12 @@ export default function ExamenForm() {
           priorite: (d.priorite as 'urgent' | 'prioritaire' | 'normal') ?? 'normal',
           demandeur_id: d.demandeur_id != null ? String(d.demandeur_id) : '',
         });
-        setPatientQuery(label);
       } else if (p?.data) {
         const pd = p.data as any;
         const label = `${pd.prenom ?? ''} ${pd.nom ?? ''}`.trim();
         setForm(f => ({ ...f, patient_id: String(pd.id), patient_label: label }));
-        setPatientQuery(label);
       }
-    }).catch(() => setError('Erreur de chargement')).finally(() => setLoading(false));
+    }).catch(() => setError(t('common.load_error'))).finally(() => setLoading(false));
   }, [id, isEdit, prefillPatientId]);
 
   // Charge la liste des médecins seulement si le saisisseur n'est pas médecin
@@ -124,25 +120,6 @@ export default function ExamenForm() {
       .catch(() => setPatientHistory([]));
   }, [form.patient_id]);
 
-  // Patient typeahead — debounced 200ms server-side search
-  useEffect(() => {
-    if (patientTimer.current) clearTimeout(patientTimer.current);
-    if (!patientQuery || patientQuery.length < 2) { setPatientResults([]); return; }
-    patientTimer.current = setTimeout(() => {
-      searchPatientsForOrdering(patientQuery)
-        .then(({ data }) => setPatientResults(data))
-        .catch(() => setPatientResults([]));
-    }, 200);
-    return () => { if (patientTimer.current) clearTimeout(patientTimer.current); };
-  }, [patientQuery]);
-
-  const pickPatient = (p: PatientSuggestion) => {
-    const label = `${p.prenom} ${p.nom}`.trim();
-    setForm(f => ({ ...f, patient_id: String(p.id), patient_label: label }));
-    setPatientQuery(label);
-    setPatientOpen(false);
-  };
-
   // When the user picks (or types) a type, look up the matching tarif and
   // auto-fill montant if we haven't already manually overridden it.
   const applyTypeAutofill = (newType: string) => {
@@ -156,12 +133,12 @@ export default function ExamenForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.patient_id) { setError('Sélectionnez un patient dans la liste'); return; }
-    if (!form.type_examen.trim()) { setError("Type d'examen requis"); return; }
+    if (!form.patient_id) { setError(t('lab.form.patient_req')); return; }
+    if (!form.type_examen.trim()) { setError(t('lab.form.type_req')); return; }
     // Prescripteur obligatoire à la création seulement : les examens créés
     // avant l'ajout de ce champ ont demandeur_id null, et on ne doit pas
     // bloquer la mise à jour de leur résultat pour autant.
-    if (!isEdit && !isMedecin && !form.demandeur_id) { setError('Sélectionnez le médecin prescripteur'); return; }
+    if (!isEdit && !isMedecin && !form.demandeur_id) { setError(t('lab.form.prescriber_req')); return; }
     setError('');
     const payload = {
       patient_id: form.patient_id,
@@ -179,7 +156,7 @@ export default function ExamenForm() {
       if (isEdit) await updateExamen(Number(id), payload);
       else await createExamen(payload);
       navigate('/app/laboratoire');
-    } catch (err: any) { setError(err.response?.data?.error || 'Erreur'); }
+    } catch (err: any) { setError(err.response?.data?.error || t('common.save_error')); }
   };
 
   // Suggestions for the type combobox: history first (most relevant to
@@ -206,91 +183,73 @@ export default function ExamenForm() {
   return (
     <div>
       <nav className="breadcrumb">
-        <a href="/app">Accueil</a><span className="breadcrumb-separator">/</span>
-        <a href="/app/laboratoire">Laboratoire</a><span className="breadcrumb-separator">/</span>
-        <span>{isEdit ? 'Modifier' : 'Nouvel examen'}</span>
+        <a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span>
+        <a href="/app/laboratoire">{t('module.laboratoire')}</a><span className="breadcrumb-separator">/</span>
+        <span>{isEdit ? t('common.edit') : t('lab.new')}</span>
       </nav>
-      <div className="page-header"><h1 className="page-title">{isEdit ? "Modifier l'examen" : 'Nouvel examen'}</h1></div>
+      <div className="page-header"><h1 className="page-title">{isEdit ? t('lab.edit_exam') : t('lab.new')}</h1></div>
 
       {error && <div className="notification notification-error mb-2"><i className="bi bi-exclamation-triangle"></i><span>{error}</span></div>}
       {!isEdit && prefillConsultationId && (
-        <div className="notification notification-info mb-2"><i className="bi bi-link-45deg"></i><span>Cet examen sera lié à la consultation #{prefillConsultationId} (statut « en attente des résultats »).</span></div>
+        <div className="notification notification-info mb-2"><i className="bi bi-link-45deg"></i><span>{t('lab.form.linked_consultation', { id: prefillConsultationId })}</span></div>
       )}
 
-      <div className="tile" style={{ padding: '2rem' }}>
+      <div className="tile tile-roomy">
         <form onSubmit={handleSubmit}>
           <div className="grid-2">
-            {/* Patient typeahead */}
-            <div className="form-group" style={{ position: 'relative' }}>
-              <label className="form-label">Patient * <span className="text-muted" style={{ fontSize: '0.6875rem', fontWeight: 400 }}>(nom ou référence)</span></label>
-              <input
-                type="text"
-                className="form-input"
-                value={patientQuery}
-                placeholder="Tapez 2 lettres du nom, prénom ou référence (PAT-…)"
-                onChange={e => { setPatientQuery(e.target.value); setPatientOpen(true); if (form.patient_id) setForm(f => ({ ...f, patient_id: '' })); }}
-                onFocus={() => setPatientOpen(true)}
-                onBlur={() => setTimeout(() => setPatientOpen(false), 150)}
-                required={!form.patient_id}
+            <div className="form-group">
+              <label className="form-label">{t('common.patient')} * <span className="text-muted label-hint">{t('lab.form.patient_hint')}</span></label>
+              <PatientTypeahead
+                value={form.patient_id}
+                initialLabel={form.patient_label}
+                onChange={(pid, p) => setForm(f => ({ ...f, patient_id: pid, patient_label: p ? `${p.prenom} ${p.nom}`.trim() : f.patient_label }))}
+                required
               />
-              {form.patient_id && (
-                <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.25rem' }}>
-                  <i className="bi bi-check-circle"></i> patient sélectionné (#{form.patient_id})
-                </div>
-              )}
-              {patientOpen && patientResults.length > 0 && (
-                <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', marginTop: 2, background: 'var(--cds-ui-02)', border: '1px solid var(--cds-ui-03)', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, maxHeight: '260px', overflowY: 'auto' }}>
-                  {patientResults.map(p => (
-                    <div
-                      key={p.id}
-                      onMouseDown={(e) => { e.preventDefault(); pickPatient(p); }}
-                      style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', fontSize: '0.8125rem', borderBottom: '1px solid var(--cds-ui-03)' }}
-                    >
-                      <strong>{p.prenom} {p.nom}</strong>
-                      {p.referenceId && <span className="text-muted" style={{ marginLeft: '0.5rem' }}>{p.referenceId}</span>}
-                      {p.telephone && <span className="text-muted" style={{ marginLeft: '0.5rem' }}>{p.telephone}</span>}
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
-            {/* Type d'examen combobox — drawn from the configured
-                Tarif catalogue (categorie='examen'). Empty catalogue
-                renders a one-line hint pointing admins at the right page. */}
-            <div className="form-group" style={{ position: 'relative' }}>
-              <label className="form-label">Type d'examen *</label>
+            {/* Exam type combobox — drawn from the configured catalogue
+                (Tarifs, categorie='examen'); an empty catalogue shows a
+                one-line hint pointing admins at the right page. */}
+            <div className="form-group typeahead">
+              <label className="form-label" htmlFor="exam-type">{t('lab.form.type')} *</label>
               <input
+                id="exam-type"
                 type="text"
                 className="form-input"
                 value={form.type_examen}
-                placeholder={tarifs.length === 0 ? "Tapez librement (catalogue vide)" : "Tapez ou choisissez dans le catalogue"}
+                placeholder={tarifs.length === 0 ? t('lab.form.type_placeholder_free') : t('lab.form.type_placeholder')}
                 onChange={e => { applyTypeAutofill(e.target.value); setTypeOpen(true); }}
                 onFocus={() => setTypeOpen(true)}
                 onBlur={() => setTimeout(() => setTypeOpen(false), 150)}
+                role="combobox"
+                aria-expanded={typeOpen && typeSuggestions.length > 0}
+                aria-controls="exam-type-list"
+                autoComplete="off"
                 required
               />
               {tarifs.length === 0 && (
-                <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.25rem' }}>
-                  <i className="bi bi-info-circle"></i> Aucun examen configuré dans le catalogue —{' '}
-                  <a href="/app/catalogue-examens" style={{ textDecoration: 'underline' }}>configurer</a>
+                <div className="field-hint">
+                  <i className="bi bi-info-circle"></i> {t('lab.form.catalogue_empty')}{' '}
+                  <a href="/app/catalogue-examens">{t('lab.form.catalogue_setup')}</a>
                 </div>
               )}
               {typeOpen && typeSuggestions.length > 0 && (
-                <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', marginTop: 2, background: 'var(--cds-ui-02)', border: '1px solid var(--cds-ui-03)', boxShadow: '0 4px 12px rgba(0,0,0,0.15)', zIndex: 1000, maxHeight: '260px', overflowY: 'auto' }}>
+                <div className="typeahead-menu" role="listbox" id="exam-type-list">
                   {typeSuggestions.slice(0, 12).map((sug, i) => {
-                    const tarif = tarifs.find(t => t.libelle.toLowerCase() === sug.value.toLowerCase());
+                    const tarif = tarifs.find(tr => tr.libelle.toLowerCase() === sug.value.toLowerCase());
                     return (
                       <div
                         key={i}
+                        role="option"
+                        aria-selected={sug.value === form.type_examen}
+                        className="typeahead-item typeahead-item-split"
                         onMouseDown={(e) => { e.preventDefault(); applyTypeAutofill(sug.value); setTypeOpen(false); }}
-                        style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', fontSize: '0.8125rem', borderBottom: '1px solid var(--cds-ui-03)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                       >
                         <span>
-                          {sug.source === 'history' && <i className="bi bi-clock-history" style={{ marginRight: '0.375rem', color: 'var(--cds-support-info)' }} title="Déjà commandé pour ce patient"></i>}
+                          {sug.source === 'history' && <i className="bi bi-clock-history typeahead-history" title={t('lab.form.ordered_before')}></i>}
                           {sug.value}
                         </span>
-                        {tarif && <span className="text-muted" style={{ fontSize: '0.6875rem' }}>{tarif.montant} {tarif.code}</span>}
+                        {tarif && <span className="text-muted">{formatMoney(Number(tarif.montant), branding.devise)} · {tarif.code}</span>}
                       </div>
                     );
                   })}
@@ -300,37 +259,38 @@ export default function ExamenForm() {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Résultat <span className="text-muted" style={{ fontSize: '0.6875rem', fontWeight: 400 }}>(optionnel à la création)</span></label>
-            <textarea className="form-input" rows={4} value={form.resultat} onChange={e => setForm({ ...form, resultat: e.target.value })} placeholder="Résultats de l'examen…" />
+            <label className="form-label" htmlFor="exam-result">{t('lab.result')} <span className="text-muted label-hint">{t('lab.form.result_hint')}</span></label>
+            <textarea id="exam-result" className="form-input" rows={4} value={form.resultat} onChange={e => setForm({ ...form, resultat: e.target.value })} placeholder={t('lab.form.result_placeholder')} />
           </div>
 
           <div className="grid-2">
             <div className="form-group">
-              <label className="form-label">Date</label>
-              <input type="date" className="form-input" value={form.date_examen} onChange={e => setForm({ ...form, date_examen: e.target.value })} />
+              <label className="form-label" htmlFor="exam-date">{t('common.date')}</label>
+              <input id="exam-date" type="date" className="form-input" value={form.date_examen} onChange={e => setForm({ ...form, date_examen: e.target.value })} />
             </div>
             <div className="form-group">
-              <label className="form-label">Montant <span className="text-muted" style={{ fontSize: '0.6875rem', fontWeight: 400 }}>(pré-rempli depuis le tarif si trouvé)</span></label>
-              <input type="number" className="form-input" value={form.montant} onChange={e => setForm({ ...form, montant: e.target.value })} placeholder="0" />
+              <label className="form-label" htmlFor="exam-amount">{t('common.amount')} <span className="text-muted label-hint">{t('lab.form.amount_hint')}</span></label>
+              <input id="exam-amount" type="number" min="0" className="form-input" value={form.montant} onChange={e => setForm({ ...form, montant: e.target.value })} placeholder="0" />
             </div>
           </div>
           {isMedecin ? (
             <div className="form-group">
-              <label className="form-label">Médecin prescripteur</label>
-              <div className="text-muted" style={{ fontSize: '0.8125rem' }}>
-                <i className="bi bi-person-check"></i> Vous ({user?.prenom ?? ''} {user?.nom ?? ''}) êtes enregistré comme prescripteur.
+              <label className="form-label">{t('lab.prescriber')}</label>
+              <div className="text-muted">
+                <i className="bi bi-person-check"></i> {t('lab.form.you_prescribe', { name: `${user?.prenom ?? ''} ${user?.nom ?? ''}`.trim() })}
               </div>
             </div>
           ) : (
             <div className="form-group">
-              <label className="form-label">Médecin prescripteur *</label>
+              <label className="form-label" htmlFor="exam-prescriber">{t('lab.prescriber')} *</label>
               <select
+                id="exam-prescriber"
                 className="form-select"
                 value={form.demandeur_id}
                 onChange={e => setForm({ ...form, demandeur_id: e.target.value })}
                 required
               >
-                <option value="">— Choisir le médecin —</option>
+                <option value="">{t('lab.form.pick_doctor')}</option>
                 {medecins.map(m => (
                   <option key={m.id} value={m.id}>{m.prenom} {m.nom}</option>
                 ))}
@@ -339,37 +299,27 @@ export default function ExamenForm() {
           )}
 
           <div className="form-group">
-            <label className="form-label">Priorité</label>
-            <div className="d-flex gap-1" role="radiogroup" aria-label="Priorité">
-              {(['urgent','prioritaire','normal'] as const).map(p => {
-                const active = form.priorite === p;
-                const colour = p === 'urgent' ? 'var(--cds-support-error)' : p === 'prioritaire' ? 'var(--cds-support-warning)' : 'var(--cds-ui-03)';
-                return (
-                  <button
-                    type="button"
-                    key={p}
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setForm({ ...form, priorite: p })}
-                    style={{
-                      padding: '0.375rem 0.875rem', cursor: 'pointer',
-                      border: `2px solid ${active ? colour : 'var(--cds-ui-03)'}`,
-                      background: active ? colour : 'transparent',
-                      color: active ? '#fff' : 'inherit',
-                      fontSize: '0.8125rem', textTransform: 'capitalize',
-                    }}
-                  >
-                    {p === 'urgent' && <i className="bi bi-exclamation-octagon" style={{ marginRight: '0.25rem' }}></i>}
-                    {p}
-                  </button>
-                );
-              })}
+            <label className="form-label">{t('common.priority')}</label>
+            <div className="priority-choice" role="radiogroup" aria-label={t('common.priority')}>
+              {PRIORITIES.map(p => (
+                <button
+                  type="button"
+                  key={p}
+                  role="radio"
+                  aria-checked={form.priorite === p}
+                  className={`priority-option priority-${p}`}
+                  onClick={() => setForm({ ...form, priorite: p })}
+                >
+                  {p === 'urgent' && <i className="bi bi-exclamation-octagon"></i>}
+                  {t(`priority.${p}`)}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--cds-ui-03)' }}>
-            <button type="button" className="btn-secondary" onClick={() => navigate('/app/laboratoire')}>Annuler</button>
-            <button type="submit" className="btn-primary">{isEdit ? 'Enregistrer' : "Créer l'examen"}</button>
+          <div className="form-actions">
+            <button type="button" className="btn-secondary" onClick={() => navigate('/app/laboratoire')}>{t('common.cancel')}</button>
+            <button type="submit" className="btn-primary">{isEdit ? t('common.save') : t('lab.form.create')}</button>
           </div>
         </form>
       </div>
