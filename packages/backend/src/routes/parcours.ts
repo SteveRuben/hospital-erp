@@ -157,6 +157,17 @@ router.post('/', authenticate, async (req: AuthRequest, res: Response): Promise<
     const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { id: true } });
     if (!patient) { res.status(404).json({ error: 'Patient non trouvé' }); return; }
 
+    // One active card per patient: registration already puts a new patient
+    // in triage, so a second add would show them twice on the board.
+    const active = await prisma.parcoursPatient.findFirst({
+      where: { patientId, statut: { not: ParcoursStatut.sortie } },
+      select: { id: true, statut: true },
+    });
+    if (active) {
+      res.status(409).json({ error: `Patient déjà dans le parcours (étape : ${active.statut})`, parcours_id: active.id, statut: active.statut });
+      return;
+    }
+
     const created = await prisma.parcoursPatient.create({
       data: {
         patientId,
