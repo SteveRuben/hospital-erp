@@ -1,21 +1,25 @@
 import { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../App';
-import { getExamens, updateExamen, deleteExamen, getPatients } from '../services/api';
+import { getExamens, updateExamen, deleteExamen } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useBranding } from '../components/BrandingProvider';
 import { formatMoney } from '../components/format';
 import ExamenFichiers from '../components/ExamenFichiers';
-import type { Examen, Patient } from '../types';
-import { intlLocale } from '../i18n';
+import { StatusBadge, type StatusTone } from '../components/StatusBadge';
+import { labStats } from '../lib/labStats';
+import type { Examen } from '../types';
+import { intlLocale, t } from '../i18n';
 
 // Statuts à partir desquels les pièces jointes existent (et sont
 // uploadables). Avant 'analyse' il n'y a logiquement rien à joindre.
 const FICHIERS_STATUTS = new Set(['analyse', 'resultat', 'valide', 'transmis']);
 
+type Priorite = 'urgent' | 'prioritaire' | 'normal';
 type ExamenAug = Examen & {
   statut?: string;
+  priorite?: Priorite;
   paye?: boolean;
   date_paiement?: string | null;
   mode_paiement?: string | null;
@@ -24,15 +28,18 @@ type ExamenAug = Examen & {
   demandeur_prenom?: string | null;
 };
 
-const statutLabels: Record<string, { label: string; tag: string }> = {
-  demande: { label: 'Demandé', tag: 'tag-gray' },
-  a_payer: { label: 'À payer', tag: 'tag-orange' },
-  prelevement: { label: 'Prélèvement', tag: 'tag-blue' },
-  analyse: { label: 'Analyse', tag: 'tag-yellow' },
-  resultat: { label: 'Résultat', tag: 'tag-purple' },
-  valide: { label: 'Validé', tag: 'tag-green' },
-  transmis: { label: 'Transmis', tag: 'tag-teal' },
+// Same status vocabulary as the other pages: waiting on someone else
+// (cash desk, validating doctor) is amber, lab work in progress is blue.
+const STATUS_TONE: Record<string, StatusTone> = {
+  demande: 'neutral',
+  a_payer: 'waiting',
+  prelevement: 'progress',
+  analyse: 'progress',
+  resultat: 'waiting',
+  valide: 'done',
+  transmis: 'done',
 };
+const statusLabel = (s: string) => t(`lab.status.${s}`);
 
 // Workflow: a paid-at-creation examen goes 'demande' → 'prelevement' directly.
 // An unpaid one starts at 'a_payer'; marquer-paye advances it to 'prelevement'.
@@ -44,13 +51,6 @@ const nextStatut: Record<string, string> = {
   resultat: 'valide',
   valide: 'transmis',
 };
-const nextAction: Record<string, string> = {
-  demande: 'Prélever',
-  prelevement: 'Analyser',
-  analyse: 'Saisir résultat',
-  resultat: 'Valider',
-  valide: 'Transmettre',
-};
 // Retour en arrière le long des étapes cliniques — réservé à l'admin (flux
 // bidirectionnel). On ne recule pas dans les états de paiement (a_payer/demande),
 // gérés à la caisse.
@@ -61,9 +61,19 @@ const prevStatut: Record<string, string> = {
   transmis: 'valide',
 };
 
+const doctorName = (ex: ExamenAug) =>
+  (ex.demandeur_prenom || ex.demandeur_nom)
+    ? t('common.dr_name', { name: `${ex.demandeur_prenom ?? ''} ${ex.demandeur_nom ?? ''}`.trim() })
+    : '';
+
+function PriorityBadge({ priorite }: { priorite?: Priorite }) {
+  if (priorite === 'urgent') return <StatusBadge tone="urgent"><i className="bi bi-exclamation-octagon-fill"></i> {t('priority.urgent')}</StatusBadge>;
+  if (priorite === 'prioritaire') return <StatusBadge tone="waiting">{t('priority.prioritaire')}</StatusBadge>;
+  return null;
+}
+
 export default function Laboratoire() {
   const [examens, setExamens] = useState<ExamenAug[]>([]);
-  const [, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<'table' | 'kanban'>('kanban');
   const [resultModal, setResultModal] = useState<ExamenAug | null>(null);
@@ -82,9 +92,8 @@ export default function Laboratoire() {
 
   const loadData = async () => {
     try {
-      const [e, p] = await Promise.all([getExamens(), getPatients({ archived: 'false' })]);
+      const e = await getExamens();
       setExamens(e.data as ExamenAug[]);
-      setPatients(p.data.data);
     } catch (err) { console.error(err); }
     finally { setLoading(false); }
   };
@@ -93,38 +102,42 @@ export default function Laboratoire() {
     try {
       await updateExamen(examen.id, { statut: newStatut });
       loadData();
-    } catch { showSnackbar('Erreur lors du changement de statut', 'error'); }
+    } catch { showSnackbar(t('lab.status_error'), 'error'); }
   };
 
-  // 'Saisir résultat' from analyse → open a modal that captures the text
-  // BEFORE the statut transitions. Without this the resultat field stayed
-  // empty and the user couldn't enter it from the Kanban.
-  const handleAnalyseClick = (examen: ExamenAug) => setResultModal(examen);
+  const removeExamen = async (examen: ExamenAug) => {
+    const ok = await confirm({ message: t('lab.delete_confirm'), variant: 'danger' });
+    if (!ok) return;
+    await deleteExamen(examen.id);
+    loadData();
+  };
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
-  const totalExamens = examens.length;
-  const totalRevenus = examens.reduce((s, e) => s + (Number(e.montant) || 0), 0);
-
-  const cardForStatut = (s: string) =>
-    examens.filter(e => (e.statut ?? 'demande') === s);
+  const stats = labStats(examens);
+  const cardForStatut = (s: string) => examens.filter(e => (e.statut ?? 'demande') === s);
+  const dateOf = (ex: ExamenAug) => {
+    const dt = ex.date_examen ? new Date(ex.date_examen) : null;
+    return dt && !isNaN(dt.getTime()) ? dt : null;
+  };
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Laboratoire</span></nav>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('module.laboratoire')}</span></nav>
       <div className="page-header">
-        <h1 className="page-title">Laboratoire</h1>
-        <div className="d-flex gap-1">
-          <button className={view === 'kanban' ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'} onClick={() => setView('kanban')}><i className="bi bi-kanban"></i> Kanban</button>
-          <button className={view === 'table' ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'} onClick={() => setView('table')}><i className="bi bi-table"></i> Table</button>
-          <button className="btn-primary" onClick={() => navigate('/app/laboratoire/nouveau')}><i className="bi bi-plus"></i> Nouvel examen</button>
+        <h1 className="page-title">{t('module.laboratoire')}</h1>
+        <div className="d-flex gap-1 flex-wrap">
+          <button className={view === 'kanban' ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'} aria-pressed={view === 'kanban'} onClick={() => setView('kanban')}><i className="bi bi-kanban"></i> {t('lab.view.board')}</button>
+          <button className={view === 'table' ? 'btn-primary btn-sm' : 'btn-ghost btn-sm'} aria-pressed={view === 'table'} onClick={() => setView('table')}><i className="bi bi-table"></i> {t('lab.view.table')}</button>
+          <button className="btn-primary" onClick={() => navigate('/app/laboratoire/nouveau')}><i className="bi bi-plus"></i> {t('lab.new')}</button>
         </div>
       </div>
 
-      <div className="grid-3 mb-3">
-        <div className="tile stat-tile"><div className="stat-value">{totalExamens}</div><div className="stat-label">Total examens</div></div>
-        <div className="tile stat-tile"><div className="stat-value text-success">{money(totalRevenus)}</div><div className="stat-label">Revenus</div></div>
-        <div className="tile stat-tile"><div className="stat-value">{new Set(examens.map(e => e.type_examen)).size}</div><div className="stat-label">Types d'examens</div></div>
+      <div className="grid-4 mb-3">
+        <div className="tile stat-tile"><div className="stat-value">{stats.total}</div><div className="stat-label">{t('lab.stat.total')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value text-danger">{stats.urgentOpen}</div><div className="stat-label">{t('lab.stat.urgent_open')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value">{stats.awaitingResult}</div><div className="stat-label">{t('lab.stat.awaiting_result')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value text-success">{money(stats.collected)}</div><div className="stat-label">{t('lab.stat.collected')}</div></div>
       </div>
 
       {view === 'kanban' ? (
@@ -132,86 +145,81 @@ export default function Laboratoire() {
           {STATUTS.map(s => {
             const items = cardForStatut(s);
             return (
-              <div className="kanban-column" key={s}>
-                <div className="kanban-column-header"><span>{statutLabels[s]?.label || s}</span><span className="count">{items.length}</span></div>
+              <div className={`kanban-column${items.length === 0 ? ' kanban-column-empty' : ''}`} key={s}>
+                <div className="kanban-column-header"><span>{statusLabel(s)}</span><span className="count">{items.length}</span></div>
+                {items.length === 0 && <div className="kanban-empty text-muted">{t('lab.column_empty')}</div>}
                 {items.map(ex => {
-                  const dt = ex.date_examen ? new Date(ex.date_examen) : null;
-                  const dateLabel = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString(intlLocale()) : '—';
-                  const prio = (ex as any).priorite as 'urgent' | 'prioritaire' | 'normal' | undefined;
-                  // Ancienneté pour les examens en attente de résultat (pas encore
-                  // d'analyse rendue). Au-delà de 2 j, on signale en orange.
-                  const ageDays = dt && !isNaN(dt.getTime()) ? Math.floor((Date.now() - dt.getTime()) / 86400000) : 0;
+                  const dt = dateOf(ex);
+                  const prio = ex.priorite;
+                  // Ancienneté pour les examens en attente de résultat. Au-delà
+                  // de 2 j, on le signale en ambre.
+                  const ageDays = dt ? Math.floor((Date.now() - dt.getTime()) / 86400000) : 0;
                   const awaitingResult = s === 'prelevement' || s === 'analyse';
+                  const awaitingLabel = ageDays >= 1 ? t('lab.awaiting_days', { days: ageDays }) : t('lab.awaiting');
+                  const doctor = doctorName(ex);
                   return (
-                    <div className="kanban-card" key={ex.id} style={prio === 'urgent' ? { borderLeft: '4px solid var(--cds-support-error)' } : prio === 'prioritaire' ? { borderLeft: '4px solid var(--cds-support-warning)' } : undefined}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <h4>{ex.patient_prenom} {ex.patient_nom}</h4>
-                        {prio === 'urgent' && <span className="tag tag-red" style={{ fontSize: '0.5625rem', whiteSpace: 'nowrap' }}><i className="bi bi-exclamation-octagon-fill"></i> URGENT</span>}
-                        {prio === 'prioritaire' && <span className="tag tag-orange" style={{ fontSize: '0.5625rem', whiteSpace: 'nowrap' }}>prioritaire</span>}
-                      </div>
+                    <div className={`kanban-card${prio === 'urgent' || prio === 'prioritaire' ? ` kanban-card-${prio}` : ''}`} key={ex.id}>
+                      <h4>{ex.patient_prenom} {ex.patient_nom}</h4>
+                      {(prio === 'urgent' || prio === 'prioritaire' || awaitingResult) && (
+                        <div className="cell-badges">
+                          <PriorityBadge priorite={prio} />
+                          {awaitingResult && (
+                            <StatusBadge tone={ageDays >= 2 ? 'waiting' : 'progress'}>
+                              <i className="bi bi-hourglass-split"></i> {awaitingLabel}
+                            </StatusBadge>
+                          )}
+                        </div>
+                      )}
                       <p>{ex.type_examen}</p>
-                      {(ex.demandeur_prenom || ex.demandeur_nom) && (
-                        <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }} title="Médecin prescripteur">
-                          <i className="bi bi-person"></i> Dr. {ex.demandeur_prenom} {ex.demandeur_nom}
-                        </p>
-                      )}
-                      <p style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)' }}>{dateLabel}</p>
-                      {awaitingResult && (
-                        <span className={`tag ${ageDays >= 2 ? 'tag-orange' : 'tag-blue'}`} style={{ fontSize: '0.5625rem' }} title="En attente de résultat">
-                          <i className="bi bi-hourglass-split"></i> en attente{ageDays > 0 ? ` ${ageDays}j` : ''}
-                        </span>
-                      )}
+                      {doctor && <p className="kanban-meta" title={t('lab.prescriber')}><i className="bi bi-person"></i> {doctor}</p>}
+                      <p className="kanban-meta">{dt ? dt.toLocaleDateString(intlLocale()) : '—'}</p>
                       {ex.montant != null && Number(ex.montant) > 0 && (
-                        <p className="text-success fw-600" style={{ fontSize: '0.8125rem' }}>
+                        <p className="kanban-amount">
                           {money(Number(ex.montant))}
-                          {ex.paye && <span style={{ color: 'var(--cds-text-secondary)', fontWeight: 400, fontSize: '0.625rem', marginLeft: '0.25rem' }}>✓ payé</span>}
+                          {ex.paye && <span className="kanban-paid"><i className="bi bi-check"></i> {t('lab.paid')}</span>}
                         </p>
                       )}
-                      {/* Show the result preview from 'resultat' onwards so it stays
-                          visible all the way through 'transmis' — previously the
-                          card hid it once the workflow advanced past 'analyse'. */}
+                      {/* Result preview from 'resultat' onwards, so it stays
+                          visible all the way through 'transmis'. */}
                       {ex.resultat && ['resultat', 'valide', 'transmis'].includes(s) && (
-                        <p style={{ fontSize: '0.75rem', background: 'var(--cds-ui-01)', padding: '0.25rem 0.5rem', marginTop: '0.25rem', borderLeft: '2px solid var(--cds-support-info)' }}>
-                          {ex.resultat.length > 80 ? ex.resultat.substring(0, 80) + '…' : ex.resultat}
-                        </p>
+                        <p className="kanban-result">{ex.resultat.length > 80 ? ex.resultat.substring(0, 80) + '…' : ex.resultat}</p>
                       )}
                       {s === 'a_payer' && (
-                        // Payment is collected at the front desk (Facturation),
-                        // not at the lab. Show a read-only badge so the lab knows
-                        // why the card hasn't moved to prélèvement yet.
-                        <div style={{ fontSize: '0.6875rem', color: 'var(--cds-text-secondary)', marginTop: '0.5rem', fontStyle: 'italic' }}>
-                          <i className="bi bi-cash-stack"></i> En attente de paiement à la caisse
-                        </div>
+                        // Payment is collected at the cash desk, not at the
+                        // lab: tell the lab why the card has not moved yet.
+                        <p className="kanban-note"><i className="bi bi-cash-stack"></i> {t('lab.awaiting_payment')}</p>
                       )}
                       {FICHIERS_STATUTS.has(s) && (
                         <ExamenFichiers examenId={ex.id} canUpload={true} variant="compact" />
                       )}
-                      {s === 'analyse' && canLabWorkflow && (
-                        <button className="btn-primary btn-sm mt-1" onClick={() => handleAnalyseClick(ex)}>
-                          {nextAction[s]} →
-                        </button>
-                      )}
-                      {s === 'resultat' && canLabWorkflow && (
-                        <button className="btn-ghost btn-sm mt-1" onClick={() => setResultModal(ex)} title="Corriger le résultat avant validation">
-                          <i className="bi bi-pencil"></i> Modifier le résultat
-                        </button>
-                      )}
-                      {s !== 'a_payer' && s !== 'analyse' && nextStatut[s] &&
-                        (canLabWorkflow || (isMedecin && s === 'resultat')) && (
-                        <button className="btn-ghost btn-sm mt-1" onClick={() => changeStatut(ex, nextStatut[s])}>
-                          {nextAction[s]} →
-                        </button>
-                      )}
-                      {user?.role === 'admin' && prevStatut[s] && (
-                        <button className="btn-ghost btn-sm mt-1" style={{ color: 'var(--cds-text-secondary)' }} title="Revenir à l'étape précédente" onClick={() => changeStatut(ex, prevStatut[s])}>
-                          ← {statutLabels[prevStatut[s]]?.label}
-                        </button>
-                      )}
-                      {canLabWorkflow && (
-                        <button className="btn-ghost btn-sm mt-1" style={{ color: 'var(--cds-text-secondary)' }} title="Consulter / corriger l'examen (type, montant, date, priorité, prescripteur, résultat)" onClick={() => navigate(`/app/laboratoire/${ex.id}/modifier`)}>
-                          <i className="bi bi-pencil-square"></i> Modifier l'examen
-                        </button>
-                      )}
+                      <div className="kanban-actions">
+                        {s === 'analyse' && canLabWorkflow && (
+                          <button className="btn-primary btn-sm" onClick={() => setResultModal(ex)}>
+                            {t('lab.action.analyse')} →
+                          </button>
+                        )}
+                        {s === 'resultat' && canLabWorkflow && (
+                          <button className="btn-ghost btn-sm" onClick={() => setResultModal(ex)} title={t('lab.edit_result_hint')}>
+                            <i className="bi bi-pencil"></i> {t('lab.edit_result')}
+                          </button>
+                        )}
+                        {s !== 'a_payer' && s !== 'analyse' && nextStatut[s] &&
+                          (canLabWorkflow || (isMedecin && s === 'resultat')) && (
+                          <button className="btn-ghost btn-sm" onClick={() => changeStatut(ex, nextStatut[s])}>
+                            {t(`lab.action.${s}`)} →
+                          </button>
+                        )}
+                        {user?.role === 'admin' && prevStatut[s] && (
+                          <button className="btn-ghost btn-sm btn-subtle" title={t('lab.back_hint')} onClick={() => changeStatut(ex, prevStatut[s])}>
+                            ← {statusLabel(prevStatut[s])}
+                          </button>
+                        )}
+                        {canLabWorkflow && (
+                          <button className="btn-ghost btn-sm btn-subtle" title={t('lab.edit_exam_hint')} onClick={() => navigate(`/app/laboratoire/${ex.id}/modifier`)}>
+                            <i className="bi bi-pencil-square"></i> {t('lab.edit_exam')}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -220,36 +228,45 @@ export default function Laboratoire() {
           })}
         </div>
       ) : (
-        <table className="data-table"><thead><tr><th>Date</th><th>Patient</th><th>Type</th><th>Prescripteur</th><th>Statut</th><th>Résultat</th><th>Montant</th><th></th></tr></thead>
+        <table className="data-table">
+          <thead><tr>
+            <th>{t('common.date')}</th><th>{t('common.patient')}</th><th>{t('common.type')}</th><th>{t('lab.prescriber')}</th>
+            <th>{t('common.status')}</th><th>{t('lab.result')}</th><th>{t('common.amount')}</th><th><span className="sr-only">{t('common.actions')}</span></th>
+          </tr></thead>
           <tbody>
             {examens.map(ex => {
-              const dt = ex.date_examen ? new Date(ex.date_examen) : null;
-              const dateLabel = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString(intlLocale()) : '—';
+              const dt = dateOf(ex);
               const statut = ex.statut ?? 'demande';
               return (
                 <tr key={ex.id}>
-                  <td>{dateLabel}</td>
-                  <td>{ex.patient_prenom} {ex.patient_nom}</td>
-                  <td>{ex.type_examen}</td>
-                  <td>{(ex.demandeur_prenom || ex.demandeur_nom) ? `Dr. ${ex.demandeur_prenom ?? ''} ${ex.demandeur_nom ?? ''}`.trim() : '-'}</td>
-                  <td><span className={`tag ${statutLabels[statut]?.tag}`}>{statutLabels[statut]?.label}</span></td>
-                  <td>{ex.resultat || '-'}</td>
-                  <td>{ex.montant ? money(Number(ex.montant)) : '-'}</td>
+                  <td>{dt ? dt.toLocaleDateString(intlLocale()) : '—'}</td>
                   <td>
+                    {ex.patient_prenom} {ex.patient_nom}
+                    {(ex.priorite === 'urgent' || ex.priorite === 'prioritaire') && <div className="cell-badges"><PriorityBadge priorite={ex.priorite} /></div>}
+                  </td>
+                  <td>{ex.type_examen}</td>
+                  <td>{doctorName(ex) || '-'}</td>
+                  <td><StatusBadge tone={STATUS_TONE[statut] ?? 'neutral'}>{statusLabel(statut)}</StatusBadge></td>
+                  <td>{ex.resultat || '-'}</td>
+                  <td>
+                    {ex.montant ? money(Number(ex.montant)) : '-'}
+                    {ex.montant && ex.paye ? <div className="kanban-paid"><i className="bi bi-check"></i> {t('lab.paid')}</div> : null}
+                  </td>
+                  <td className="cell-actions">
                     {isMedecin && statut === 'resultat' && (
-                      <button className="btn-ghost btn-sm" onClick={() => changeStatut(ex, 'valide')}>Valider</button>
+                      <button className="btn-ghost btn-sm" onClick={() => changeStatut(ex, 'valide')}>{t('lab.action.resultat')}</button>
                     )}
                     {canLabWorkflow && (
-                      <button className="btn-icon" onClick={() => navigate(`/app/laboratoire/${ex.id}/modifier`)}><i className="bi bi-pencil"></i></button>
+                      <button className="btn-icon" title={t('lab.edit_exam')} aria-label={t('lab.edit_exam')} onClick={() => navigate(`/app/laboratoire/${ex.id}/modifier`)}><i className="bi bi-pencil"></i></button>
                     )}
                     {user?.role === 'admin' && (
-                      <button className="btn-icon" onClick={async () => { const ok = await confirm({ message: 'Supprimer cet examen ?', variant: 'danger' }); if (ok) { await deleteExamen(ex.id); loadData(); }}}><i className="bi bi-trash"></i></button>
+                      <button className="btn-icon" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => removeExamen(ex)}><i className="bi bi-trash"></i></button>
                     )}
                   </td>
                 </tr>
               );
             })}
-            {examens.length === 0 && <tr><td colSpan={8} className="table-empty"><i className="bi bi-eyedropper"></i>Aucun examen</td></tr>}
+            {examens.length === 0 && <tr><td colSpan={8} className="table-empty"><i className="bi bi-eyedropper"></i>{t('lab.none')}</td></tr>}
           </tbody>
         </table>
       )}
@@ -258,7 +275,7 @@ export default function Laboratoire() {
         <ResultEntryModal
           examen={resultModal}
           onClose={() => setResultModal(null)}
-          onDone={() => { setResultModal(null); showSnackbar('Résultat enregistré', 'success'); loadData(); }}
+          onDone={() => { setResultModal(null); showSnackbar(t('lab.result_saved'), 'success'); loadData(); }}
         />
       )}
     </div>
@@ -275,37 +292,39 @@ function ResultEntryModal({ examen, onClose, onDone }: { examen: ExamenAug; onCl
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resultat.trim()) { showSnackbar('Le résultat est requis', 'warning'); return; }
+    if (!resultat.trim()) { showSnackbar(t('lab.result_required'), 'warning'); return; }
     setSaving(true);
     try {
-      // Single PUT carries the text AND advances the Kanban — one round-trip,
-      // and the notification side-effect (demandeur notified) lands in the
-      // same call as the result entry.
+      // Single PUT carries the text AND advances the board — one round-trip,
+      // and the prescriber notification lands in the same call.
       await updateExamen(examen.id, { resultat: resultat.trim(), statut: 'resultat' });
       onDone();
     } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur', 'error');
+      showSnackbar(err.response?.data?.error || t('common.save_error'), 'error');
     } finally { setSaving(false); }
   };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-container" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>{isEditingResult ? 'Corriger le résultat' : 'Saisir le résultat'}</h3><button className="btn-icon" onClick={onClose}><i className="bi bi-x-lg"></i></button></div>
+      <div className="modal-container" role="dialog" aria-modal="true" aria-labelledby="result-modal-title" onClick={e => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3 id="result-modal-title">{isEditingResult ? t('lab.result_edit_title') : t('lab.result_enter_title')}</h3>
+          <button className="btn-icon" onClick={onClose} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button>
+        </div>
         <form onSubmit={submit}>
           <div className="modal-body">
-            <p className="text-muted mb-2" style={{ fontSize: '0.8125rem' }}>
-              Examen <strong>{examen.type_examen}</strong> pour <strong>{examen.patient_prenom} {examen.patient_nom}</strong>.
+            <p className="text-muted mb-2">
+              {t('lab.result_for', { type: examen.type_examen, patient: `${examen.patient_prenom ?? ''} ${examen.patient_nom ?? ''}`.trim() })}
             </p>
             <div className="form-group">
-              <label className="form-label">Résultat *</label>
-              <textarea className="form-input" rows={5} value={resultat} onChange={e => setResultat(e.target.value)} autoFocus required />
+              <label className="form-label" htmlFor="result-text">{t('lab.result')} *</label>
+              <textarea id="result-text" className="form-input" rows={5} value={resultat} onChange={e => setResultat(e.target.value)} autoFocus required />
             </div>
             <ExamenFichiers examenId={examen.id} canUpload={true} variant="full" />
           </div>
           <div className="modal-footer">
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Annuler</button>
-            <button type="submit" className="btn-primary" disabled={saving}>{saving ? '…' : (isEditingResult ? 'Enregistrer la correction' : 'Enregistrer et passer à « Résultat »')}</button>
+            <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
+            <button type="submit" className="btn-primary" disabled={saving}>{saving ? t('common.saving') : (isEditingResult ? t('lab.result_save_fix') : t('lab.result_save_next'))}</button>
           </div>
         </form>
       </div>

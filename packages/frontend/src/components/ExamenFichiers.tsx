@@ -4,7 +4,7 @@ import {
   type ExamenFichierRow,
 } from '../services/api';
 import { useConfirm } from './ConfirmDialog';
-import { intlLocale } from '../i18n';
+import { intlLocale, t } from '../i18n';
 
 interface Props {
   examenId: number;
@@ -21,9 +21,9 @@ const ACCEPT = '.pdf,.png,.jpg,.jpeg,.gif,.bmp,.zip,.xlsx,.xls';
 
 const fmtSize = (bytes: number | null) => {
   if (!bytes) return '';
-  if (bytes < 1024) return `${bytes} o`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} ko`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} Mo`;
+  if (bytes < 1024) return t('files.size_b', { n: bytes });
+  if (bytes < 1024 * 1024) return t('files.size_kb', { n: (bytes / 1024).toFixed(0) });
+  return t('files.size_mb', { n: (bytes / 1024 / 1024).toFixed(1) });
 };
 
 const iconForType = (type: string | null, nom: string): string => {
@@ -52,7 +52,7 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
       const r = await getExamenFichiers(examenId);
       setFiles(r.data);
     } catch (e: any) {
-      setErr(e.response?.data?.error || 'Erreur de chargement');
+      setErr(e.response?.data?.error || t('common.load_error'));
     } finally { setLoading(false); }
   };
 
@@ -64,7 +64,7 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
       await load();
       if (onChange) onChange();
     } catch (e: any) {
-      setErr(e.response?.data?.error || 'Échec de l\'upload');
+      setErr(e.response?.data?.error || t('files.upload_error'));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -72,53 +72,57 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
   };
 
   const handleDelete = async (fid: number) => {
-    const ok = await confirm({ message: 'Supprimer ce fichier ?', variant: 'danger' });
+    const ok = await confirm({ message: t('files.delete_confirm'), variant: 'danger' });
     if (!ok) return;
     try {
       await deleteExamenFichier(examenId, fid);
       await load();
       if (onChange) onChange();
     } catch (e: any) {
-      setErr(e.response?.data?.error || 'Erreur');
+      setErr(e.response?.data?.error || t('common.save_error'));
     }
   };
 
-  // Forme compacte : un bouton paperclip + un compteur, la liste se déplie au survol.
+  const fileInput = (
+    <input
+      ref={inputRef}
+      type="file"
+      accept={ACCEPT}
+      className="visually-hidden-input"
+      disabled={uploading}
+      onChange={e => { const f = e.target.files?.[0]; if (f) void handleUpload(f); }}
+    />
+  );
+
+  // Compact form (board card): a paperclip summary that unfolds the list.
   if (variant === 'compact') {
     return (
-      <div style={{ marginTop: '0.375rem', fontSize: '0.6875rem' }}>
+      <div className="files-compact">
         {loading ? (
           <span className="text-muted">…</span>
         ) : (
           <details>
-            <summary style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+            <summary>
               <i className="bi bi-paperclip"></i>
-              {files.length === 0 ? 'Aucun fichier' : `${files.length} fichier${files.length > 1 ? 's' : ''}`}
+              {files.length === 0 ? t('files.none') : t(files.length > 1 ? 'files.count_other' : 'files.count_one', { n: files.length })}
             </summary>
-            <div style={{ marginTop: '0.25rem', paddingLeft: '0.75rem' }}>
+            <div className="files-compact-list">
               {files.map(f => (
-                <div key={f.id} style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.125rem 0' }}>
+                <div key={f.id} className="files-compact-row">
                   <i className={`bi ${iconForType(f.fichier_type, f.fichier_nom)}`}></i>
-                  <a href={f.fichier_url} target="_blank" rel="noopener noreferrer" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={f.fichier_nom}>
+                  <a href={f.fichier_url} target="_blank" rel="noopener noreferrer" className="cell-truncate" title={f.fichier_nom}>
                     {f.fichier_nom}
                   </a>
-                  <span className="text-muted" style={{ fontSize: '0.625rem' }}>{fmtSize(f.fichier_taille)}</span>
+                  <span className="text-muted">{fmtSize(f.fichier_taille)}</span>
                 </div>
               ))}
               {canUpload && (
-                <label className="btn-ghost btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', marginTop: '0.25rem', cursor: 'pointer' }}>
-                  <i className="bi bi-upload"></i> {uploading ? 'Envoi…' : 'Joindre'}
-                  <input
-                    ref={inputRef}
-                    type="file"
-                    accept={ACCEPT}
-                    style={{ display: 'none' }}
-                    disabled={uploading}
-                    onChange={e => { const f = e.target.files?.[0]; if (f) void handleUpload(f); }}
-                  />
+                <label className="btn-ghost btn-sm files-attach">
+                  <i className="bi bi-upload"></i> {uploading ? t('files.uploading_short') : t('files.attach')}
+                  {fileInput}
                 </label>
               )}
-              {err && <div className="text-danger" style={{ fontSize: '0.625rem', marginTop: '0.25rem' }}>{err}</div>}
+              {err && <div className="text-danger">{err}</div>}
             </div>
           </details>
         )}
@@ -126,27 +130,27 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
     );
   }
 
-  // Forme étendue : table de fichiers + dropzone explicite.
+  // Full form (result dialog): file table + an explicit drop zone.
   return (
     <div className="form-group">
-      <label className="form-label">Pièces jointes <span className="text-muted" style={{ fontSize: '0.6875rem', fontWeight: 400 }}>(PDF, images, Excel, ZIP — 10 Mo max)</span></label>
+      <label className="form-label">{t('files.title')} <span className="text-muted label-hint">{t('files.accepted')}</span></label>
       {loading ? (
-        <p className="text-muted" style={{ fontSize: '0.8125rem' }}>Chargement…</p>
+        <p className="text-muted">{t('common.loading')}</p>
       ) : (
         <>
           {files.length > 0 && (
-            <table className="data-table" style={{ fontSize: '0.8125rem', marginBottom: '0.5rem' }}>
+            <table className="data-table files-table">
               <tbody>
                 {files.map(f => (
                   <tr key={f.id}>
-                    <td style={{ width: 24 }}><i className={`bi ${iconForType(f.fichier_type, f.fichier_nom)}`}></i></td>
+                    <td className="files-icon"><i className={`bi ${iconForType(f.fichier_type, f.fichier_nom)}`}></i></td>
                     <td>
                       <a href={f.fichier_url} target="_blank" rel="noopener noreferrer">{f.fichier_nom}</a>
                     </td>
-                    <td className="text-muted" style={{ fontSize: '0.6875rem' }}>{fmtSize(f.fichier_taille)}</td>
-                    <td className="text-muted" style={{ fontSize: '0.6875rem' }}>{new Date(f.created_at).toLocaleString(intlLocale())}</td>
-                    <td style={{ width: 32 }}>
-                      <button type="button" className="btn-icon" onClick={() => handleDelete(f.id)} title="Supprimer"><i className="bi bi-trash text-danger"></i></button>
+                    <td className="text-muted">{fmtSize(f.fichier_taille)}</td>
+                    <td className="text-muted">{new Date(f.created_at).toLocaleString(intlLocale())}</td>
+                    <td className="files-icon">
+                      <button type="button" className="btn-icon" onClick={() => handleDelete(f.id)} title={t('common.delete')} aria-label={t('common.delete')}><i className="bi bi-trash text-danger"></i></button>
                     </td>
                   </tr>
                 ))}
@@ -155,11 +159,7 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
           )}
           {canUpload ? (
             <label
-              style={{
-                display: 'block', padding: '0.875rem', textAlign: 'center', cursor: uploading ? 'wait' : 'pointer',
-                border: '1px dashed var(--cds-ui-03)', borderRadius: '4px', background: 'var(--cds-ui-01)',
-                fontSize: '0.8125rem', color: 'var(--cds-text-secondary)',
-              }}
+              className={`dropzone${uploading ? ' dropzone-busy' : ''}`}
               onDragOver={e => { e.preventDefault(); }}
               onDrop={e => {
                 e.preventDefault();
@@ -167,21 +167,14 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
                 if (f) void handleUpload(f);
               }}
             >
-              <i className="bi bi-cloud-upload" style={{ fontSize: '1.5rem', display: 'block', marginBottom: '0.25rem' }}></i>
-              {uploading ? 'Envoi en cours…' : 'Cliquez ou déposez un fichier ici'}
-              <input
-                ref={inputRef}
-                type="file"
-                accept={ACCEPT}
-                style={{ display: 'none' }}
-                disabled={uploading}
-                onChange={e => { const f = e.target.files?.[0]; if (f) void handleUpload(f); }}
-              />
+              <i className="bi bi-cloud-upload"></i>
+              {uploading ? t('files.uploading') : t('files.drop')}
+              {fileInput}
             </label>
           ) : (
-            <p className="text-muted" style={{ fontSize: '0.75rem' }}>Les fichiers s'ajoutent à partir du statut « analyse ».</p>
+            <p className="text-muted">{t('files.from_analysis')}</p>
           )}
-          {err && <p className="text-danger" style={{ fontSize: '0.8125rem', marginTop: '0.375rem' }}>{err}</p>}
+          {err && <p className="text-danger">{err}</p>}
         </>
       )}
     </div>

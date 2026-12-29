@@ -1,7 +1,7 @@
 /**
  * UI refresh — before/after screenshots of the pages a refresh pass touches.
  *
- *   UI_SHOTS=before|after UI_PASS=reception|consultation E2E_USER=admin E2E_PASS=... \
+ *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab E2E_USER=admin E2E_PASS=... \
  *     npx playwright test e2e/ui-refresh.spec.ts
  *
  * Writes ui-shots/<UI_SHOTS>/<page>-<desktop|mobile|desktop-pt>.png
@@ -51,6 +51,20 @@ const PASSES: Record<string, ShotPage[]> = {
         await page.waitForLoadState('networkidle');
       },
     },
+  ],
+  lab: [
+    { name: 'laboratoire', path: '/app/laboratoire', auth: true },
+    {
+      name: 'laboratoire-table', path: '/app/laboratoire', auth: true,
+      action: async (page) => { await page.locator('.page-header button').nth(1).click(); await page.waitForLoadState('networkidle'); },
+    },
+    {
+      name: 'laboratoire-result', path: '/app/laboratoire', auth: true,
+      // Opens the result-entry dialog on the card waiting in 'analyse'.
+      action: async (page) => { await page.locator('.kanban-column').nth(3).locator('.kanban-card button').first().click(); await page.waitForTimeout(300); },
+    },
+    { name: 'examen-form', path: '/app/laboratoire/nouveau', auth: true },
+    { name: 'examen-form-edit', path: '/app/laboratoire/:labExam/modifier', auth: true },
   ],
 };
 const PASS_NAME = process.env.UI_PASS || 'reception';
@@ -139,6 +153,48 @@ async function seedConsultationData(token: string): Promise<void> {
   consultationSeeded = true;
 }
 
+// Lab pass: one exam price and four exams at different stages for the
+// long-name patient (unpaid, urgent waiting for analysis, priority sampled,
+// result entered), created only if the patient has none.
+let labExamId: number | null = null;
+async function seedLabData(token: string): Promise<number> {
+  if (labExamId) return labExamId;
+  const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const rows = (x: any) => (Array.isArray(x) ? x : x.data ?? []);
+  const pid = await longNamePatientId(token);
+  const medecinId = rows(await (await fetch(`${BASE_URL}/api/medecins`, { headers: H })).json())[0]?.id;
+  if (!medecinId) throw new Error('Seeding needs at least one doctor in the local database');
+  const tarifs = rows(await (await fetch(`${BASE_URL}/api/facturation/tarifs`, { headers: H })).json());
+  if (!tarifs.some((t: any) => t.libelle === 'Goutte épaisse')) {
+    const r = await fetch(`${BASE_URL}/api/facturation/tarifs`, { method: 'POST', headers: H,
+      body: JSON.stringify({ code: 'LAB-GE', libelle: 'Goutte épaisse', categorie: 'examen', montant: 2500 }) });
+    if (!r.ok) throw new Error(`Seeding a tarif failed: ${r.status} ${await r.text()}`);
+  }
+  const mine = rows(await (await fetch(`${BASE_URL}/api/laboratoire?patient_id=${pid}`, { headers: H })).json());
+  if (mine.length === 0) {
+    const make = async (body: object, then: object[] = []) => {
+      const r = await fetch(`${BASE_URL}/api/laboratoire`, { method: 'POST', headers: H,
+        body: JSON.stringify({ patient_id: pid, demandeur_id: medecinId, ...body }) });
+      if (!r.ok) throw new Error(`Seeding an exam failed: ${r.status} ${await r.text()}`);
+      const ex = await r.json();
+      for (const step of then) {
+        const u = await fetch(`${BASE_URL}/api/laboratoire/${ex.id}`, { method: 'PUT', headers: H, body: JSON.stringify(step) });
+        if (!u.ok) throw new Error(`Advancing an exam failed: ${u.status} ${await u.text()}`);
+      }
+    };
+    await make({ type_examen: 'Goutte épaisse', montant: 2500 });
+    await make({ type_examen: 'Numération formule sanguine (NFS) avec plaquettes', priorite: 'urgent' },
+      [{ statut: 'prelevement' }, { statut: 'analyse' }]);
+    await make({ type_examen: 'Glycémie à jeun', priorite: 'prioritaire' }, [{ statut: 'prelevement' }]);
+    await make({ type_examen: 'Test de diagnostic rapide du paludisme (TDR)' },
+      [{ statut: 'prelevement' }, { statut: 'analyse' },
+       { statut: 'resultat', resultat: 'Positif à Plasmodium falciparum. Parasitémie estimée à 2 % des hématies, contrôle à J3 recommandé.' }]);
+  }
+  const all = rows(await (await fetch(`${BASE_URL}/api/laboratoire?patient_id=${pid}`, { headers: H })).json());
+  const withResult = all.find((e: any) => e.statut === 'resultat') ?? all[0];
+  return (labExamId = withResult.id);
+}
+
 function watchGoogleFonts(page: Page): string[] {
   const hits: string[] = [];
   page.on('request', (r) => {
@@ -175,8 +231,10 @@ for (const v of VARIANTS) {
         const target = p.path.includes(':longName')
           ? p.path.replace(':longName', String(await longNamePatientId((await getSession()).token)))
           : p.path;
+        const labId = PASS_NAME === 'lab' ? await seedLabData((await getSession()).token) : null;
+        const finalTarget = labId ? target.replace(':labExam', String(labId)) : target;
         if (PASS_NAME === 'consultation') await seedConsultationData((await getSession()).token);
-        await page.goto(BASE_URL + target);
+        await page.goto(BASE_URL + finalTarget);
         await page.waitForLoadState('networkidle');
         if (p.action) await p.action(page);
         await page.waitForTimeout(500);
