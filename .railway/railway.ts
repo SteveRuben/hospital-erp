@@ -52,8 +52,8 @@ export default defineRailway(() => {
       // so a build that crashes on boot no longer replaces a working one.
       healthcheckPath: "/api/health",
       healthcheckTimeout: 300,
-      restartPolicyType: "ON_FAILURE",
-      restartPolicyMaxRetries: 10,
+      // Restart policy: Railway default (ON_FAILURE, 10 retries). Declaring it
+      // explicitly is not persisted and leaves a permanent diff in the plan.
       // Live setting at migration time (App Sleeping on). See TODO in
       // docs/STRATEGIE_PRODUIT_2027_Q1.md before changing it.
       sleepApplication: true,
