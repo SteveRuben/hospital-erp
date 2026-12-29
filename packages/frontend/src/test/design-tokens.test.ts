@@ -41,6 +41,15 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+function rgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+function distance(a: string, b: string): number {
+  const [x, y] = [rgb(a), rgb(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
 export function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
@@ -63,6 +72,23 @@ describe('design tokens', () => {
     const accent = themes()[key]['--cds-interactive'];
     expect(accent, `${key} defines --cds-interactive`).toMatch(/^#[0-9a-fA-F]{6}$/);
     expect(contrast(accent, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(THEME_KEYS)('theme %s accent cannot be mistaken for the error/danger red', (key) => {
+    // A primary action ("Enregistrer") must not look like a destructive one ("Supprimer").
+    const accent = themes()[key]['--cds-interactive'];
+    const error = rootVars()['--cds-support-error'];
+    expect(distance(accent, error), `${key} ${accent} vs error ${error}`).toBeGreaterThan(60);
+  });
+
+  it.each(THEME_KEYS.filter((k) => k !== 'cds-blue'))('theme %s keeps its own identity (not the default blue)', (key) => {
+    expect(distance(themes()[key]['--cds-interactive'], themes()['cds-blue']['--cds-interactive'])).toBeGreaterThan(60);
+  });
+
+  it('teal accent is actually teal (green channel leads)', () => {
+    const [r, g, b] = rgb(themes().teal['--cds-interactive']);
+    expect(g).toBeGreaterThan(r);
+    expect(g).toBeGreaterThanOrEqual(b * 0.9);
   });
 
   it('text tokens pass AA on both surfaces', () => {

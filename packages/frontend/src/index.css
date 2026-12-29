@@ -68,8 +68,8 @@
 :root[data-theme="cds-blue"]       { --cds-interactive: #0f62fe; --cds-header-bg: #161616; }
 :root[data-theme="medical-green"]  { --cds-interactive: #198038; --cds-header-bg: #044317; }
 :root[data-theme="royal-purple"]   { --cds-interactive: #8a3ffc; --cds-header-bg: #31135e; }
-:root[data-theme="coral"]          { --cds-interactive: #da1e28; --cds-header-bg: #520408; } /* was #fa4d56: 3.3:1 under white text */
-:root[data-theme="teal"]           { --cds-interactive: #0072c3; --cds-header-bg: #003a6d; } /* was #1192e8: 3.4:1 under white text */
+:root[data-theme="coral"]          { --cds-interactive: #ba4e00; --cds-header-bg: #520408; } /* was #fa4d56 (3.3:1 under white); not #da1e28 = the error red */
+:root[data-theme="teal"]           { --cds-interactive: #007d79; --cds-header-bg: #003a6d; } /* was #1192e8 (3.4:1 under white); a real teal, not a second blue */
 :root[data-theme="slate"]          { --cds-interactive: #525252; --cds-header-bg: #262626; }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -588,6 +588,11 @@ body {
 
   /* Header compact + on masque le nom (l'avatar suffit) pour gagner de la place. */
   .header { padding: 0 0.5rem; }
+  /* Room for every header control at 375px (bell + user menu were pushed off). */
+  .header-logo span { display: none; }
+  .header-search { margin: 0 0.25rem; min-width: 0; }
+  .header-actions { flex-shrink: 0; gap: 0; }
+  .header-locale { max-width: 3.25rem; }
   .header-user span { display: none; }
 
   /* Modales quasi pleine largeur. */

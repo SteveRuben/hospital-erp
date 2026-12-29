@@ -25,7 +25,7 @@ const PAGES: Array<{ name: string; path: string; auth: boolean }> = [
   { name: 'dashboard', path: '/app', auth: true },
   { name: 'patients', path: '/app/patients', auth: true },
   { name: 'patient-form', path: '/app/patients/nouveau', auth: true },
-  { name: 'patient-detail', path: '/app/patients/1', auth: true },
+  { name: 'patient-detail', path: '/app/patients/:longName', auth: true },
   { name: 'file-attente', path: '/app/file-attente', auth: true },
   { name: 'parcours', path: '/app/parcours', auth: true },
 ];
@@ -62,6 +62,27 @@ async function getSession() {
   return session;
 }
 
+// Review focus #4: a long hyphenated name must wrap. The spec seeds this
+// patient itself (found by name, created if missing), so it runs on any DB.
+const LONG_NOM = 'Mbarga-Essomba';
+const LONG_PRENOM = 'Jean-Baptiste Emmanuel';
+let longPatientId: number | null = null;
+async function longNamePatientId(token: string): Promise<number> {
+  if (longPatientId) return longPatientId;
+  const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const found = await (await fetch(`${BASE_URL}/api/patients?search=${encodeURIComponent(LONG_NOM)}`, { headers: H })).json();
+  const rows = Array.isArray(found) ? found : found.data ?? [];
+  const hit = rows.find((r: any) => r.nom === LONG_NOM);
+  if (hit) return (longPatientId = hit.id);
+  const created = await (await fetch(`${BASE_URL}/api/patients`, {
+    method: 'POST', headers: H,
+    body: JSON.stringify({ nom: LONG_NOM, prenom: LONG_PRENOM, sexe: 'M', date_naissance: '1978-11-02',
+      telephone: '+237690000000', ville: 'Douala', contact_urgence_nom: 'Marie-Claire Mbarga', contact_urgence_telephone: '+237670000000' }),
+  })).json();
+  if (!created.id) throw new Error(`Seeding the long-name patient failed: ${JSON.stringify(created)}`);
+  return (longPatientId = created.id);
+}
+
 function watchGoogleFonts(page: Page): string[] {
   const hits: string[] = [];
   page.on('request', (r) => {
@@ -95,16 +116,30 @@ for (const v of VARIANTS) {
         const throttled: string[] = [];
         page.on('response', (r) => { if (r.status() === 429) throttled.push(r.url()); });
         await prepare(page, p.auth, v.locale);
-        await page.goto(BASE_URL + p.path);
+        const target = p.path.includes(':longName')
+          ? p.path.replace(':longName', String(await longNamePatientId((await getSession()).token)))
+          : p.path;
+        await page.goto(BASE_URL + target);
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(500);
         await page.screenshot({ path: path.join(OUT_DIR, `${p.name}-${v.suffix}.png`), fullPage: true });
         expect(throttled, 'API rate-limited during capture: restart the local backend').toEqual([]);
+        if (p.name === 'patient-detail') {
+          await expect(page.locator('.patient-info h2')).toContainText(`${LONG_PRENOM} ${LONG_NOM}`);
+        }
         expect(googleHits, 'fonts must be served by the app, not Google').toEqual([]);
         if (v.viewport.width < 768) {
           // Phones: the page itself must not scroll sideways (tables may, inside themselves).
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
           expect(overflow, 'horizontal page overflow (px) at phone width').toBeLessThanOrEqual(0);
+          // Fixed chrome is outside scrollWidth: check the header controls directly.
+          if (p.auth) {
+            const offscreen = await page.evaluate(() =>
+              [...document.querySelectorAll('.header-actions > *')]
+                .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5)
+                .map((e) => e.className || e.tagName));
+            expect(offscreen, 'header controls pushed off-screen').toEqual([]);
+          }
         }
       });
     }

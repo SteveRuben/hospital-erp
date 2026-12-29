@@ -22,6 +22,7 @@ export default function LocaleSelector() {
       onChange={e => handleChange(e.target.value as Locale)}
       style={{ background: 'none', border: 'none', color: '#c6c6c6', fontSize: '0.75rem', cursor: 'pointer', padding: '0.25rem' }}
       title="Langue"
+      className="header-locale"
     >
       {availableLocales.map(l => (
         <option key={l.code} value={l.code} style={{ color: '#161616' }}>{l.label}</option>
