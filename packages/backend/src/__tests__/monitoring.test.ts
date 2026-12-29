@@ -51,6 +51,19 @@ describe('http-metrics', () => {
   });
 });
 
+describe('db pool — idle connection errors do not kill the process', () => {
+  it('the legacy pool has an error listener and survives an idle-client error', async () => {
+    const { pool } = await import('../config/db.js');
+    expect(pool.listenerCount('error')).toBeGreaterThan(0);
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    // Without a listener, EventEmitter.emit('error') throws (→ uncaughtException → exit).
+    expect(() => pool.emit('error', new Error('terminating connection due to administrator command'), {} as any)).not.toThrow();
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('[DB] idle connection error'), expect.any(String));
+    errSpy.mockRestore();
+    await pool.end();
+  });
+});
+
 describe('session store — Redis configured but unreachable', () => {
   let svc: typeof import('../services/session.js');
   const savedUrl = process.env.REDIS_URL;
