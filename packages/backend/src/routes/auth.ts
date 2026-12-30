@@ -268,7 +268,8 @@ router.post('/mfa/verify', authenticate, async (req: AuthRequest, res: Response)
 router.post('/mfa/disable', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { user_id, password, mfa_token } = req.body;
-    const targetId = user_id && req.user!.role === 'admin' ? user_id : req.user!.id;
+    const isAdmin = req.user!.role === 'admin' || req.user!.role === 'super_admin';
+    const targetId = user_id && isAdmin ? Number(user_id) : req.user!.id;
 
     if (!password) { res.status(400).json({ error: 'Mot de passe requis pour désactiver MFA' }); return; }
     const u = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { password: true } });
@@ -276,7 +277,18 @@ router.post('/mfa/disable', authenticate, async (req: AuthRequest, res: Response
     const valid = await verifyPassword(u.password, password);
     if (!valid) { res.status(401).json({ error: 'Mot de passe incorrect' }); return; }
 
-    if (targetId !== req.user!.id) {
+    if (targetId === req.user!.id) {
+      // A session and the password are not enough to remove the second
+      // factor: a current code is required too.
+      const ownSecret = await mfa.getMfaSecret(req.user!.id);
+      if (ownSecret) {
+        if (!mfa_token) { res.status(400).json({ error: 'Votre code MFA actuel est requis pour désactiver le MFA' }); return; }
+        if (!mfa.verifyToken(mfa_token, ownSecret)) { res.status(401).json({ error: 'Code MFA invalide' }); return; }
+      }
+    } else {
+      // Same limits as every other user-admin action: no super admin account,
+      // no account of another facility.
+      if (await denySuperAdminTarget(req, res, targetId)) return;
       const adminMfaEnabled = await mfa.isMfaEnabled(req.user!.id);
       if (adminMfaEnabled) {
         if (!mfa_token) { res.status(400).json({ error: 'Votre code MFA est requis pour désactiver le MFA d\'un autre utilisateur' }); return; }
