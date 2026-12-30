@@ -7,6 +7,14 @@ import { facilityScope, facilityWhere } from '../services/facility-scope.js';
 const router = Router();
 
 // Get all services (hierarchical — parents with children)
+// The pages read snake_case (parent_id…) but Prisma returns camelCase: every
+// sub-department showed as top-level, and the edit form saved parent_id null,
+// detaching it from its parent. Send both spellings.
+type ServiceRow = { parentId: number | null; facilityId: number | null; chefMedecinUserId: number | null; createdAt: Date };
+function serviceSnake<T extends ServiceRow>(s: T) {
+  return { ...s, parent_id: s.parentId, facility_id: s.facilityId, chef_medecin_user_id: s.chefMedecinUserId, created_at: s.createdAt };
+}
+
 router.get('/', authenticate, asyncHandler(async (req, res) => {
   const { flat, actif } = req.query;
   const scope = facilityScope((req as AuthRequest).user!, req.headers['x-facility-id']);
@@ -20,7 +28,7 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
       where,
       orderBy: [{ nom: 'asc' }],
     });
-    res.json(services);
+    res.json(services.map(serviceSnake));
   } catch (err) {
     // Fallback if new columns don't exist yet
     console.error('[SERVICES] Error:', err);
@@ -76,7 +84,7 @@ router.get('/:id', authenticate, asyncHandler(async (req, res) => {
   `;
 
   res.json({
-    ...service,
+    ...serviceSnake(service),
     sous_services: sousServices,
     stats: {
       nb_consultations: Number(stats?.nb_consultations ?? 0),

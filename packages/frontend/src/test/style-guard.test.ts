@@ -25,6 +25,7 @@ export const MIGRATED_PAGES: string[] = [
   'pages/RendezVous.tsx',
   'pages/RendezVousForm.tsx',
   'components/PatientTypeahead.tsx', 'pages/Laboratoire.tsx', 'pages/ExamenForm.tsx', 'components/ExamenFichiers.tsx', 'pages/Facturation.tsx', 'pages/FactureForm.tsx', 'pages/Finances.tsx', 'pages/Pharmacie.tsx',
+  'pages/Services.tsx', 'pages/ServiceForm.tsx', 'pages/Facilities.tsx', 'pages/FacilityDetail.tsx', 'pages/FacilityForm.tsx', 'pages/Assurances.tsx', 'pages/AssuranceForm.tsx', 'pages/Utilisateurs.tsx', 'pages/UtilisateurForm.tsx', 'pages/Habilitations.tsx', 'pages/Securite.tsx', 'pages/ParametresGeneraux.tsx', 'pages/Impressions.tsx', 'pages/Configuration.tsx', 'pages/ListesReference.tsx', 'pages/CatalogueExamens.tsx', 'pages/Concepts.tsx', 'pages/Import.tsx',
   'pages/Garde.tsx',
   'pages/Imagerie.tsx',
   'pages/Lits.tsx',

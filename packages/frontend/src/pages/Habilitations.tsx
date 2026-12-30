@@ -1,15 +1,13 @@
 import { useState, useEffect } from 'react';
-import { getHabilitations, updateHabilitation, getMenuConfig, updateMenuItem } from '../services/api';
+import { getHabilitations, updateHabilitation, getMenuConfig, updateMenuItem, updateMenuOrder } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
+import { StatusBadge } from '../components/StatusBadge';
+import { ROLES, ROLE_TAG } from '../lib/roles';
+import { t } from '../i18n';
 
-const allRoles = [
-  { role: 'admin', label: 'Admin', tag: 'tag-red' },
-  { role: 'medecin', label: 'Médecin', tag: 'tag-blue' },
-  { role: 'comptable', label: 'Comptable', tag: 'tag-green' },
-  { role: 'laborantin', label: 'Laborantin', tag: 'tag-purple' },
-  { role: 'reception', label: 'Réception', tag: 'tag-orange' },
-  { role: 'pharmacien', label: 'Pharmacien', tag: 'tag-teal' },
-];
+// super_admin, like admin, always has every module: not configurable here.
+// Nurses and heads of division were missing from the matrix.
+const MATRIX_ROLES = ROLES.filter(r => r !== 'super_admin');
 
 interface Hab { id: number; role: string; module: string; acces: boolean }
 interface MenuItem { id: number; groupe: string; groupe_ordre: number; module: string; label: string; icon: string; path: string; ordre: number; actif: boolean }
@@ -22,113 +20,94 @@ export default function Habilitations() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState('');
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => { void loadData(); }, []);
 
   const loadData = async () => {
     try {
-      const [h, m] = await Promise.all([getHabilitations(), getMenuConfig()]);
+      const [h, m] = await Promise.all([getHabilitations(), getMenuConfig(true)]);
       setHabs(h.data); setMenuItems(m.data);
-    } catch (err) { console.error(err); }
+    } catch { showSnackbar(t('common.load_error'), 'error'); }
     finally { setLoading(false); }
   };
+  const fail = () => showSnackbar(t('common.save_error'), 'error');
 
   const toggleAccess = async (role: string, module: string, current: boolean) => {
     setSaving(`${role}-${module}`);
     try {
       await updateHabilitation({ role, module, acces: !current });
-      setHabs(prev => prev.map(h => h.role === role && h.module === module ? { ...h, acces: !current } : h));
-    } catch { showSnackbar('Erreur', 'error'); }
+      setHabs(prev => prev.some(h => h.role === role && h.module === module)
+        ? prev.map(h => h.role === role && h.module === module ? { ...h, acces: !current } : h)
+        : [...prev, { id: -1, role, module, acces: !current }]);
+    } catch { fail(); }
     finally { setSaving(''); }
   };
 
-  const getAccess = (role: string, module: string): boolean => {
-    const h = habs.find(h => h.role === role && h.module === module);
-    return h ? h.acces : false;
-  };
-
+  const getAccess = (role: string, module: string) => habs.find(h => h.role === role && h.module === module)?.acces ?? false;
   const modules = [...new Set(habs.map(h => h.module))];
+  // Show the menu's own wording for a module when it has one.
+  const moduleLabel = (m: string) => menuItems.find(i => i.module === m)?.label || m;
 
   const moveItem = async (item: MenuItem, direction: 'up' | 'down') => {
-    const sameGroup = menuItems.filter(m => m.groupe === item.groupe).sort((a, b) => a.ordre - b.ordre);
-    const idx = sameGroup.findIndex(m => m.id === item.id);
-    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-    if (swapIdx < 0 || swapIdx >= sameGroup.length) return;
-
-    const newOrder1 = sameGroup[swapIdx].ordre;
-    const newOrder2 = item.ordre;
-
+    const group = menuItems.filter(m => m.groupe === item.groupe).sort((a, b) => a.ordre - b.ordre);
+    const idx = group.findIndex(m => m.id === item.id);
+    const other = group[direction === 'up' ? idx - 1 : idx + 1];
+    if (!other) return;
     try {
-      await updateMenuItem(item.id, { ...item, ordre: newOrder1 });
-      await updateMenuItem(sameGroup[swapIdx].id, { ...sameGroup[swapIdx], ordre: newOrder2 });
-      loadData();
-    } catch { showSnackbar('Erreur', 'error'); }
+      await updateMenuOrder([
+        { id: item.id, groupe: item.groupe, groupe_ordre: item.groupe_ordre, ordre: other.ordre },
+        { id: other.id, groupe: other.groupe, groupe_ordre: other.groupe_ordre, ordre: item.ordre },
+      ]);
+      void loadData();
+    } catch { fail(); }
   };
 
-  const toggleMenuItem = async (item: MenuItem) => {
-    try {
-      await updateMenuItem(item.id, { ...item, actif: !item.actif });
-      loadData();
-    } catch { showSnackbar('Erreur', 'error'); }
-  };
-
-  const updateLabel = async (item: MenuItem, newLabel: string) => {
-    try {
-      await updateMenuItem(item.id, { ...item, label: newLabel });
-      loadData();
-    } catch { showSnackbar('Erreur', 'error'); }
+  const saveItem = async (item: MenuItem, patch: Partial<MenuItem>) => {
+    try { await updateMenuItem(item.id, { ...item, ...patch }); void loadData(); }
+    catch { fail(); }
   };
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
   const groupedMenu = menuItems.reduce<Record<string, MenuItem[]>>((acc, item) => {
-    if (!acc[item.groupe]) acc[item.groupe] = [];
-    acc[item.groupe].push(item);
+    (acc[item.groupe] ||= []).push(item);
     return acc;
   }, {});
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Habilitations</span></nav>
-      <div className="page-header"><h1 className="page-title">Habilitations & Menu</h1></div>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('perms.crumb')}</span></nav>
+      <div className="page-header"><h1 className="page-title">{t('perms.title')}</h1></div>
 
-      <div className="tabs mb-2">
-        <button className={`tab-item ${tab === 'permissions' ? 'active' : ''}`} onClick={() => setTab('permissions')}>Permissions par rôle</button>
-        <button className={`tab-item ${tab === 'menu' ? 'active' : ''}`} onClick={() => setTab('menu')}>Organisation du menu</button>
-        <button className={`tab-item ${tab === 'resume' ? 'active' : ''}`} onClick={() => setTab('resume')}>Résumé par rôle</button>
+      <div className="tabs tabs-scroll mb-2" role="tablist">
+        {(['permissions', 'menu', 'resume'] as const).map(k => (
+          <button key={k} role="tab" aria-selected={tab === k} className={`tab-item ${tab === k ? 'active' : ''}`} onClick={() => setTab(k)}>{t(`perms.tab.${k}`)}</button>
+        ))}
       </div>
 
       {tab === 'permissions' && (
         <div>
-          <div className="notification notification-info mb-2"><i className="bi bi-info-circle"></i><span>Cliquez sur une case pour activer/désactiver l'accès. Les changements sont sauvegardés immédiatement.</span></div>
-          <table className="data-table">
+          <div className="notification notification-info mb-2"><i className="bi bi-info-circle"></i><span>{t('perms.hint')}</span></div>
+          <table className="data-table perm-matrix">
             <thead>
               <tr>
-                <th style={{ width: '180px' }}>Module</th>
-                {allRoles.map(r => <th key={r.role} style={{ textAlign: 'center', width: '120px' }}><span className={`tag ${r.tag}`}>{r.label}</span></th>)}
+                <th>{t('perms.module')}</th>
+                {MATRIX_ROLES.map(r => <th key={r} className="text-center"><span className={`tag ${ROLE_TAG[r]}`}>{t(`roles.${r}`)}</span></th>)}
               </tr>
             </thead>
             <tbody>
               {modules.map(mod => (
                 <tr key={mod}>
-                  <td style={{ fontWeight: 500 }}>{mod}</td>
-                  {allRoles.map(r => {
-                    const hasAccess = getAccess(r.role, mod);
-                    const isSaving = saving === `${r.role}-${mod}`;
-                    const isAdmin = r.role === 'admin';
+                  <th scope="row" className="perm-module">{moduleLabel(mod)}</th>
+                  {MATRIX_ROLES.map(r => {
+                    const isAdmin = r === 'admin';
+                    const has = isAdmin || getAccess(r, mod);
+                    const label = t(has ? 'perms.revoke' : 'perms.grant', { role: t(`roles.${r}`), module: moduleLabel(mod) });
                     return (
-                      <td key={r.role} style={{ textAlign: 'center' }}>
-                        <button
-                          onClick={() => !isAdmin && toggleAccess(r.role, mod, hasAccess)}
-                          disabled={isAdmin || isSaving}
-                          style={{
-                            background: 'none', border: 'none', cursor: isAdmin ? 'not-allowed' : 'pointer',
-                            fontSize: '1.25rem', padding: '0.25rem 0.5rem',
-                            color: hasAccess ? 'var(--cds-support-success)' : 'var(--cds-ui-04)',
-                            opacity: isSaving ? 0.5 : 1,
-                          }}
-                          title={isAdmin ? 'Admin a toujours accès' : `Cliquer pour ${hasAccess ? 'retirer' : 'donner'} l'accès`}
-                        >
-                          {hasAccess ? '✓' : '—'}
+                      <td key={r} className="text-center">
+                        <button type="button" className={`perm-toggle ${has ? 'perm-on' : ''}`} role="switch" aria-checked={has}
+                          onClick={() => toggleAccess(r, mod, has)} disabled={isAdmin || saving === `${r}-${mod}`}
+                          title={isAdmin ? t('perms.admin_always') : label} aria-label={isAdmin ? t('perms.admin_always') : label}>
+                          <i className={`bi ${has ? 'bi-check-lg' : 'bi-dash'}`} aria-hidden="true"></i>
                         </button>
                       </td>
                     );
@@ -142,58 +121,48 @@ export default function Habilitations() {
 
       {tab === 'menu' && (
         <div>
-          <div className="notification notification-info mb-2"><i className="bi bi-info-circle"></i><span>Réorganisez les éléments du menu, renommez-les ou désactivez-les. Les changements sont appliqués immédiatement pour tous les utilisateurs.</span></div>
-          {Object.entries(groupedMenu).sort(([,a], [,b]) => (a[0]?.groupe_ordre || 0) - (b[0]?.groupe_ordre || 0)).map(([groupe, items]) => (
-            <div key={groupe} className="tile mb-2" style={{ padding: '1rem' }}>
-              <h3 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.75rem', color: 'var(--cds-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.16px' }}>{groupe}</h3>
-              {items.sort((a, b) => a.ordre - b.ordre).map((item, idx) => (
-                <div key={item.id} className="d-flex align-center gap-2" style={{ padding: '0.5rem 0', borderBottom: idx < items.length - 1 ? '1px solid var(--cds-ui-03)' : 'none', opacity: item.actif ? 1 : 0.4 }}>
-                  <div className="d-flex" style={{ flexDirection: 'column', gap: '0.125rem' }}>
-                    <button className="btn-icon" onClick={() => moveItem(item, 'up')} disabled={idx === 0} style={{ padding: '0.125rem' }}><i className="bi bi-chevron-up" style={{ fontSize: '0.75rem' }}></i></button>
-                    <button className="btn-icon" onClick={() => moveItem(item, 'down')} disabled={idx === items.length - 1} style={{ padding: '0.125rem' }}><i className="bi bi-chevron-down" style={{ fontSize: '0.75rem' }}></i></button>
+          <div className="notification notification-info mb-2"><i className="bi bi-info-circle"></i><span>{t('perms.menu_hint')}</span></div>
+          {Object.entries(groupedMenu).sort(([, a], [, b]) => (a[0]?.groupe_ordre || 0) - (b[0]?.groupe_ordre || 0)).map(([groupe, items]) => {
+            const sorted = [...items].sort((a, b) => a.ordre - b.ordre);
+            return (
+              <section key={groupe} className="tile tile-padded mb-2">
+                <h2 className="group-heading">{groupe}</h2>
+                {sorted.map((item, idx) => (
+                  <div key={item.id} className={`menu-row ${item.actif ? '' : 'row-muted'}`}>
+                    <div className="menu-move">
+                      <button className="btn-icon" onClick={() => moveItem(item, 'up')} disabled={idx === 0} title={t('perms.move_up')} aria-label={`${t('perms.move_up')} ${item.label}`}><i className="bi bi-chevron-up"></i></button>
+                      <button className="btn-icon" onClick={() => moveItem(item, 'down')} disabled={idx === sorted.length - 1} title={t('perms.move_down')} aria-label={`${t('perms.move_down')} ${item.label}`}><i className="bi bi-chevron-down"></i></button>
+                    </div>
+                    <i className={`bi ${item.icon} menu-icon`} aria-hidden="true"></i>
+                    <input type="text" className="form-input menu-label" aria-label={t('perms.label_for', { path: item.path })} defaultValue={item.label}
+                      onBlur={e => { const v = e.target.value.trim(); if (v && v !== item.label) void saveItem(item, { label: v }); else e.target.value = item.label; }} />
+                    <span className="text-muted text-small menu-path">{item.path}</span>
+                    <button className="btn-ghost btn-sm" role="switch" aria-checked={item.actif} onClick={() => saveItem(item, { actif: !item.actif })}>
+                      {item.actif ? <StatusBadge tone="done">{t('common.active_m')}</StatusBadge> : <StatusBadge tone="cancelled">{t('common.inactive_m')}</StatusBadge>}
+                    </button>
                   </div>
-                  <i className={`bi ${item.icon}`} style={{ fontSize: '1rem', width: '1.5rem', textAlign: 'center', color: 'var(--cds-text-secondary)' }}></i>
-                  <input type="text" defaultValue={item.label} onBlur={e => { if (e.target.value !== item.label) updateLabel(item, e.target.value); }} className="form-input" style={{ flex: 1, padding: '0.375rem 0.5rem', fontSize: '0.875rem' }} />
-                  <span className="text-muted" style={{ fontSize: '0.6875rem', width: '120px' }}>{item.path}</span>
-                  <button className={item.actif ? 'btn-ghost btn-sm' : 'btn-ghost btn-sm text-danger'} onClick={() => toggleMenuItem(item)} style={{ fontSize: '0.75rem' }}>
-                    {item.actif ? 'Actif ✓' : 'Inactif'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
+                ))}
+              </section>
+            );
+          })}
         </div>
       )}
 
       {tab === 'resume' && (
-        <div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1rem' }}>
-            {allRoles.map(r => {
-              const roleModules = modules.filter(m => getAccess(r.role, m));
-              const apiDesc: Record<string, string> = {
-                admin: 'Toutes les routes API sans restriction',
-                medecin: 'CRUD patients, consultations, prescriptions, vitaux, allergies, pathologies, vaccinations, RDV',
-                comptable: 'Recettes, dépenses, factures, tarifs, paiements, bilan',
-                laborantin: 'CRUD examens, résultats labo, workflow Kanban',
-                reception: 'Création patients, RDV, file d\'attente, visites',
-                pharmacien: 'Pharmacie : médicaments, stock, dispensations, mouvements',
-              };
-              return (
-                <div className="tile" key={r.role} style={{ padding: '1.25rem' }}>
-                  <div className="d-flex align-center gap-1 mb-1">
-                    <span className={`tag ${r.tag}`}>{r.label}</span>
-                    <span className="text-muted" style={{ fontSize: '0.75rem' }}>{roleModules.length} modules</span>
-                  </div>
-                  <ul style={{ margin: '0.5rem 0', paddingLeft: '1.25rem', fontSize: '0.8125rem' }}>
-                    {roleModules.map(m => <li key={m} style={{ marginBottom: '0.25rem' }}>{m}</li>)}
-                  </ul>
-                  <div style={{ marginTop: '0.75rem', fontSize: '0.75rem', color: 'var(--cds-text-secondary)', borderTop: '1px solid var(--cds-ui-03)', paddingTop: '0.5rem' }}>
-                    <strong>Accès API :</strong> {apiDesc[r.role] || 'Non défini'}
-                  </div>
+        <div className="card-grid">
+          {MATRIX_ROLES.map(r => {
+            const roleModules = r === 'admin' ? modules : modules.filter(m => getAccess(r, m));
+            return (
+              <section className="tile tile-padded" key={r}>
+                <div className="d-flex align-center gap-1 mb-1">
+                  <span className={`tag ${ROLE_TAG[r]}`}>{t(`roles.${r}`)}</span>
+                  <span className="text-muted text-small">{t('perms.modules_n', { n: roleModules.length })}</span>
                 </div>
-              );
-            })}
-          </div>
+                <p className="text-muted text-small">{t(`roles.${r}.desc`)}</p>
+                <ul className="perm-list">{roleModules.map(m => <li key={m}>{moduleLabel(m)}</li>)}</ul>
+              </section>
+            );
+          })}
         </div>
       )}
     </div>

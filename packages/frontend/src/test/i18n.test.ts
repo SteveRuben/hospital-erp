@@ -31,6 +31,7 @@ export const TRANSLATED_FILES = [
   'pages/RendezVous.tsx',
   'pages/RendezVousForm.tsx',
   'components/PatientTypeahead.tsx', 'pages/Laboratoire.tsx', 'pages/ExamenForm.tsx', 'components/ExamenFichiers.tsx', 'pages/Facturation.tsx', 'pages/FactureForm.tsx', 'pages/Finances.tsx', 'pages/Pharmacie.tsx',
+  'pages/Services.tsx', 'pages/ServiceForm.tsx', 'pages/Facilities.tsx', 'pages/FacilityDetail.tsx', 'pages/FacilityForm.tsx', 'pages/Assurances.tsx', 'pages/AssuranceForm.tsx', 'pages/Utilisateurs.tsx', 'pages/UtilisateurForm.tsx', 'pages/Habilitations.tsx', 'pages/Securite.tsx', 'pages/ParametresGeneraux.tsx', 'pages/Impressions.tsx', 'pages/Configuration.tsx', 'pages/ListesReference.tsx', 'pages/CatalogueExamens.tsx', 'pages/Concepts.tsx', 'pages/Import.tsx',
   'pages/Garde.tsx',
   'pages/Imagerie.tsx',
   'pages/Lits.tsx',
@@ -79,6 +80,8 @@ describe('reception workflow has no hard-coded text', () => {
     expect(hardCoded("<b className={on ? 'active' : 'tag-blue'}>{x ? '-' : ''}</b>")).toEqual([]);
     expect(hardCoded('useState<Foo | null>(null); if (a > 0 && b < 2) {}')).toEqual([]);
     expect(hardCoded("<h1>{t('a.b')}</h1> {x > 1 && <i/>} <span>{kg} kg</span>")).toEqual([]);
+    expect(hardCoded('<input placeholder="EXM-GLY" /> <b>XOF</b>')).toEqual([]);
+    expect(hardCoded('<b>ATTENTION danger</b>')).toEqual(['1: ATTENTION danger']);
   });
   it.each(TRANSLATED_FILES)('%s', (f) => {
     expect(hardCoded(read(f))).toEqual([]);

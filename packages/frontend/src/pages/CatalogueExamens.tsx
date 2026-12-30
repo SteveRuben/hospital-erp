@@ -3,7 +3,8 @@ import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useBranding } from '../components/BrandingProvider';
 import { formatMoney } from '../components/format';
-import api, { getTarifsByCategorie, type TarifRow } from '../services/api';
+import api, { getTarifsByCategorie } from '../services/api';
+import { t } from '../i18n';
 
 /**
  * Unified catalog for lab exam types + their pricing.
@@ -25,16 +26,25 @@ import api, { getTarifsByCategorie, type TarifRow } from '../services/api';
  * auto-fill montant.
  */
 
-interface CatalogEntry {
-  id: number;
-  code: string;
-  libelle: string;
-  categorie: string;
-  montant: number | string;
-  actif?: boolean;
-}
+interface CatalogEntry { id: number; code: string; libelle: string; categorie: string; montant: number | string; actif?: boolean }
 
 const emptyForm = { code: '', libelle: '', montant: '' };
+const errorOf = (err: unknown) => (err as { response?: { data?: { error?: string } } }).response?.data?.error;
+
+/** Code suggested from the label while creating, e.g. "Glycémie à jeun" → EXM-GLY-A-JEU.
+ *  Accents are folded first (they used to be dropped: "GLYCMIE"). */
+export function suggestExamCode(libelle: string): string {
+  const initials = libelle
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(w => w.slice(0, 3))
+    .join('-')
+    .slice(0, 16);
+  return initials ? `EXM-${initials}` : 'EXM-';
+}
 
 export default function CatalogueExamens() {
   const { showSnackbar } = useSnackbar();
@@ -43,210 +53,116 @@ export default function CatalogueExamens() {
   const money = (n: number) => formatMoney(n, branding.devise);
   const [items, setItems] = useState<CatalogEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<CatalogEntry | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [search, setSearch] = useState('');
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { void load(); }, []);
 
   const load = async () => {
     setLoading(true);
-    try {
-      const { data } = await getTarifsByCategorie('examen');
-      setItems(data as unknown as CatalogEntry[]);
-    } catch { showSnackbar('Erreur de chargement', 'error'); }
+    try { const { data } = await getTarifsByCategorie('examen'); setItems(data as unknown as CatalogEntry[]); }
+    catch { showSnackbar(t('common.load_error'), 'error'); }
     finally { setLoading(false); }
   };
 
   const startCreate = () => { setEditing(null); setForm(emptyForm); };
-  const startEdit = (it: CatalogEntry) => {
-    setEditing(it);
-    setForm({ code: it.code, libelle: it.libelle, montant: String(it.montant ?? '') });
-  };
+  const startEdit = (it: CatalogEntry) => { setEditing(it); setForm({ code: it.code, libelle: it.libelle, montant: String(it.montant ?? '') }); };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.libelle.trim()) { showSnackbar('Libellé requis', 'warning'); return; }
-    if (!form.code.trim()) { showSnackbar('Code requis (ex: EXM-GLY)', 'warning'); return; }
+    if (!form.libelle.trim()) { showSnackbar(t('catalog.label_required'), 'warning'); return; }
+    if (!form.code.trim()) { showSnackbar(t('catalog.code_required'), 'warning'); return; }
     const montant = form.montant === '' ? 0 : Number(form.montant);
-    if (!Number.isFinite(montant) || montant < 0) { showSnackbar('Montant invalide', 'warning'); return; }
+    if (!Number.isFinite(montant) || montant < 0) { showSnackbar(t('catalog.bad_amount'), 'warning'); return; }
+    const body = { code: form.code.trim(), libelle: form.libelle.trim(), categorie: 'examen', montant };
+    setSaving(true);
     try {
-      if (editing) {
-        // Existing route handles update; categorie stays 'examen'.
-        await api.put(`/facturation/tarifs/${editing.id}`, {
-          code: form.code.trim(),
-          libelle: form.libelle.trim(),
-          categorie: 'examen',
-          montant,
-        });
-        showSnackbar('Examen mis à jour', 'success');
-      } else {
-        await api.post('/facturation/tarifs', {
-          code: form.code.trim(),
-          libelle: form.libelle.trim(),
-          categorie: 'examen',
-          montant,
-        });
-        showSnackbar('Examen ajouté au catalogue', 'success');
-      }
-      setEditing(null);
-      setForm(emptyForm);
-      load();
-    } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur', 'error');
-    }
+      if (editing) { await api.put(`/facturation/tarifs/${editing.id}`, body); showSnackbar(t('catalog.saved'), 'success'); }
+      else { await api.post('/facturation/tarifs', body); showSnackbar(t('catalog.added'), 'success'); }
+      startCreate();
+      void load();
+    } catch (err) { showSnackbar(errorOf(err) || t('common.save_error'), 'error'); }
+    finally { setSaving(false); }
   };
 
   const handleDelete = async (it: CatalogEntry) => {
-    const ok = await confirm({
-      title: "Supprimer l'examen du catalogue",
-      message: `Supprimer « ${it.libelle} » du catalogue ? Les examens déjà créés avec cet intitulé restent intacts ; seule l'entrée du catalogue est retirée.`,
-      confirmLabel: 'Supprimer',
-      variant: 'danger',
-    });
+    const ok = await confirm({ title: t('catalog.delete_title'), message: t('catalog.delete_message', { name: it.libelle }), confirmLabel: t('common.delete'), variant: 'danger' });
     if (!ok) return;
-    try {
-      await api.delete(`/facturation/tarifs/${it.id}`);
-      showSnackbar('Supprimé', 'success');
-      load();
-    } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur', 'error');
-    }
+    try { await api.delete(`/facturation/tarifs/${it.id}`); showSnackbar(t('catalog.deleted'), 'success'); if (editing?.id === it.id) startCreate(); void load(); }
+    catch (err) { showSnackbar(errorOf(err) || t('common.save_error'), 'error'); }
   };
 
-  const filtered = search
-    ? items.filter(it =>
-        it.libelle.toLowerCase().includes(search.toLowerCase()) ||
-        it.code.toLowerCase().includes(search.toLowerCase()))
-    : items;
-
-  // Suggest the next code automatically when adding a new entry — keeps the
-  // codes coherent without forcing the user to think one up each time.
-  const suggestCode = (libelle: string): string => {
-    const initials = libelle
-      .toUpperCase()
-      .replace(/[^A-Z0-9 ]/g, '')
-      .split(/\s+/)
-      .filter(Boolean)
-      .map(w => w.slice(0, 3))
-      .join('-')
-      .slice(0, 16);
-    return initials ? `EXM-${initials}` : 'EXM-';
-  };
+  const q = search.trim().toLowerCase();
+  const filtered = q ? items.filter(it => it.libelle.toLowerCase().includes(q) || it.code.toLowerCase().includes(q)) : items;
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Catalogue d'examens</span></nav>
-      <div className="page-header"><h1 className="page-title">Catalogue d'examens</h1></div>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('catalog.title')}</span></nav>
+      <div className="page-header"><h1 className="page-title">{t('catalog.title')}</h1></div>
+      <p className="text-muted text-small mb-2">{t('catalog.intro')}</p>
 
-      <p className="text-muted mb-2" style={{ fontSize: '0.8125rem' }}>
-        Liste unique des examens labo proposés par l'établissement, avec leurs tarifs.
-        Cette liste est utilisée à la fois comme suggestions dans le formulaire « Nouvel
-        examen » et pour pré-remplir le montant à facturer. Modifier le tarif ici met
-        à jour automatiquement les nouveaux examens créés.
-      </p>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', gap: '1rem' }}>
-        {/* List */}
-        <div className="tile" style={{ padding: '1rem' }}>
-          <div className="d-flex justify-between align-center mb-1">
-            <input
-              type="text"
-              className="form-input"
-              placeholder="Rechercher (libellé ou code)"
-              style={{ maxWidth: '260px' }}
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            <span className="text-muted" style={{ fontSize: '0.75rem' }}>{filtered.length} examen{filtered.length > 1 ? 's' : ''}</span>
+      <div className="catalog-layout">
+        <section className="tile tile-padded">
+          <div className="detail-head mb-1">
+            <input type="search" className="form-input field-narrow" aria-label={t('catalog.search')} placeholder={t('catalog.search')} value={search} onChange={e => setSearch(e.target.value)} />
+            <span className="text-muted text-small" aria-live="polite">{t('catalog.count', { n: filtered.length })}</span>
           </div>
-          {loading ? (
-            <div className="text-muted" style={{ fontSize: '0.8125rem' }}>Chargement…</div>
-          ) : filtered.length === 0 ? (
-            <div className="table-empty" style={{ padding: '2rem' }}>
-              <i className="bi bi-eyedropper" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}></i>
-              {items.length === 0 ? 'Aucun examen dans le catalogue — ajoutez le premier à droite.' : 'Aucun examen ne correspond à la recherche.'}
-            </div>
-          ) : (
-            <table className="data-table">
-              <thead><tr><th>Code</th><th>Libellé</th><th>Tarif</th><th style={{ width: 1 }}></th></tr></thead>
-              <tbody>
-                {filtered.map(it => (
-                  <tr key={it.id} style={editing?.id === it.id ? { background: 'var(--cds-ui-01)' } : undefined}>
-                    <td style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{it.code}</td>
-                    <td className="fw-600">{it.libelle}</td>
-                    <td>{money(Number(it.montant))}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <button className="btn-icon" title="Modifier" onClick={() => startEdit(it)}><i className="bi bi-pencil"></i></button>
-                      <button className="btn-icon" title="Supprimer" onClick={() => handleDelete(it)}><i className="bi bi-trash"></i></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+          {loading ? <div className="text-muted text-small">{t('common.loading')}</div>
+            : filtered.length === 0 ? (
+              <div className="table-empty"><i className="bi bi-eyedropper"></i>{items.length === 0 ? t('catalog.empty') : t('catalog.no_match')}</div>
+            ) : (
+              <table className="data-table">
+                <thead><tr><th>{t('services.code')}</th><th>{t('billing.label')}</th><th>{t('catalog.price')}</th><th><span className="sr-only">{t('common.actions')}</span></th></tr></thead>
+                <tbody>
+                  {filtered.map(it => (
+                    <tr key={it.id} className={editing?.id === it.id ? 'row-selected' : undefined} aria-current={editing?.id === it.id ? 'true' : undefined}>
+                      <td className="mono">{it.code}</td>
+                      <td className="fw-600">{it.libelle}</td>
+                      <td>{money(Number(it.montant))}</td>
+                      <td className="nowrap">
+                        <button className="btn-icon" title={t('common.edit')} aria-label={`${t('common.edit')} ${it.libelle}`} onClick={() => startEdit(it)}><i className="bi bi-pencil"></i></button>
+                        <button className="btn-icon" title={t('common.delete')} aria-label={`${t('common.delete')} ${it.libelle}`} onClick={() => handleDelete(it)}><i className="bi bi-trash"></i></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+        </section>
 
-        {/* Form */}
-        <div className="tile" style={{ padding: '1.5rem' }}>
-          <div className="d-flex justify-between align-center mb-1">
-            <h3 style={{ fontSize: '1rem', fontWeight: 600 }}>{editing ? "Modifier l'examen" : 'Nouvel examen'}</h3>
-            {editing && <button className="btn-ghost btn-sm" onClick={startCreate}><i className="bi bi-plus"></i> Nouveau</button>}
+        <section className="tile tile-padded">
+          <div className="detail-head mb-1">
+            <h2 className="section-title">{editing ? t('catalog.edit_title') : t('catalog.new_title')}</h2>
+            {editing && <button className="btn-ghost btn-sm" onClick={startCreate}><i className="bi bi-plus"></i> {t('catalog.new_short')}</button>}
           </div>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Libellé *</label>
-              <input
-                type="text"
-                className="form-input"
-                value={form.libelle}
+              <label className="form-label" htmlFor="ce-label">{t('billing.label')} *</label>
+              <input id="ce-label" type="text" className="form-input" value={form.libelle} required
                 onChange={e => {
                   const lib = e.target.value;
-                  setForm(f => ({
-                    ...f,
-                    libelle: lib,
-                    // Auto-suggest the code while creating, leave it alone in edit mode
-                    code: !editing && (f.code === '' || f.code === suggestCode(f.libelle)) ? suggestCode(lib) : f.code,
-                  }));
+                  // Suggest the code while creating; leave it alone when editing or once typed by hand.
+                  setForm(f => ({ ...f, libelle: lib, code: !editing && (f.code === '' || f.code === suggestExamCode(f.libelle)) ? suggestExamCode(lib) : f.code }));
                 }}
-                placeholder="Glycémie à jeun"
-                required
-                autoFocus
-              />
+                placeholder={t('catalog.label_placeholder')} />
             </div>
             <div className="form-group">
-              <label className="form-label">Code *</label>
-              <input
-                type="text"
-                className="form-input"
-                value={form.code}
-                onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })}
-                placeholder="EXM-GLY"
-                style={{ fontFamily: 'monospace' }}
-                required
-              />
-              <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.25rem' }}>
-                Identifiant unique dans le système (ex: EXM-GLY, EXM-NFS).
-              </div>
+              <label className="form-label" htmlFor="ce-code">{t('services.code')} *</label>
+              <input id="ce-code" type="text" className="form-input mono" value={form.code} onChange={e => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="EXM-GLY" required aria-describedby="ce-code-hint" />
+              <p id="ce-code-hint" className="text-muted text-small">{t('catalog.code_hint')}</p>
             </div>
             <div className="form-group">
-              <label className="form-label">Tarif ({branding.devise}) *</label>
-              <input
-                type="number"
-                className="form-input"
-                value={form.montant}
-                onChange={e => setForm({ ...form, montant: e.target.value })}
-                placeholder="0"
-                min={0}
-                required
-              />
+              <label className="form-label" htmlFor="ce-price">{t('price_form.amount', { currency: branding.devise })} *</label>
+              <input id="ce-price" type="number" className="form-input" value={form.montant} onChange={e => setForm({ ...form, montant: e.target.value })} placeholder="0" min={0} step="any" required />
             </div>
-            <div className="d-flex gap-1" style={{ justifyContent: 'flex-end', marginTop: '1rem' }}>
-              {editing && <button type="button" className="btn-secondary" onClick={startCreate}>Annuler</button>}
-              <button type="submit" className="btn-primary">{editing ? 'Enregistrer' : 'Ajouter au catalogue'}</button>
+            <div className="form-actions-inline">
+              {editing && <button type="button" className="btn-secondary" onClick={startCreate}>{t('common.cancel')}</button>}
+              <button type="submit" className="btn-primary" disabled={saving}>{saving ? t('common.saving') : editing ? t('common.save') : t('catalog.add')}</button>
             </div>
           </form>
-        </div>
+        </section>
       </div>
     </div>
   );

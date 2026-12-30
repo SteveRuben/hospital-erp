@@ -53,13 +53,16 @@ router.put('/', authenticate, authorize('admin'), async (req: AuthRequest, res: 
 // Menu config is rendered by every authenticated user's layout, so it stays
 // authenticate-only. The contents (label/path/icon) are not sensitive — the
 // gating happens via habilitations + RoleGuard on the frontend.
-router.get('/menu', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+// ?all=1 (admins only) also returns the inactive entries: the Permissions
+// page needs them, or a deactivated item could never be turned back on.
+router.get('/menu', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    const all = req.query.all === '1' && (req.user!.role === 'admin' || req.user!.role === 'super_admin');
     const rows = await prisma.menuConfig.findMany({
-      where: { actif: true },
+      where: all ? {} : { actif: true },
       orderBy: [{ groupeOrdre: 'asc' }, { ordre: 'asc' }],
     });
-    res.json(rows);
+    res.json(rows.map(r => ({ ...r, groupe_ordre: r.groupeOrdre, parent_module: r.parentModule })));
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 

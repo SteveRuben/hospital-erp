@@ -335,7 +335,7 @@ export const downloadTemplate = (type: string) => authedDownload(`/import/templa
 export const getHabilitations = () => api.get('/habilitations');
 export const getMyHabilitations = () => api.get('/habilitations/me');
 export const updateHabilitation = (data: { role: string; module: string; acces: boolean }) => api.put('/habilitations', data);
-export const getMenuConfig = () => api.get('/habilitations/menu');
+export const getMenuConfig = (all = false) => api.get('/habilitations/menu', { params: all ? { all: 1 } : undefined });
 export const updateMenuItem = (id: number, data: unknown) => api.put(`/habilitations/menu/${id}`, data);
 export const updateMenuOrder = (items: Array<{ id: number; groupe: string; groupe_ordre: number; ordre: number }>) => api.put('/habilitations/menu-order', { items });
 

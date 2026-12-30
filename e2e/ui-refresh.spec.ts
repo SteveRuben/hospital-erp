@@ -1,7 +1,7 @@
 /**
  * UI refresh — before/after screenshots of the pages a refresh pass touches.
  *
- *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse|clinique E2E_USER=admin E2E_PASS=... \
+ *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse|clinique|admin E2E_USER=admin E2E_PASS=... \
  *     npx playwright test e2e/ui-refresh.spec.ts
  *
  * Writes ui-shots/<UI_SHOTS>/<page>-<desktop|mobile|desktop-pt>.png
@@ -98,6 +98,24 @@ const PASSES: Record<string, ShotPage[]> = {
     { name: 'patient-merge', path: '/app/patient-merge', auth: true },
     { name: 'medicament-form', path: '/app/pharmacie/nouveau', auth: true },
     { name: 'tarif-form', path: '/app/facturation/tarifs/nouveau', auth: true },
+  ],
+  admin: [
+    { name: 'configuration', path: '/app/configuration', auth: true },
+    { name: 'parametres-generaux', path: '/app/parametres-generaux', auth: true },
+    { name: 'impressions', path: '/app/impressions', auth: true },
+    { name: 'listes-reference', path: '/app/listes-reference', auth: true },
+    { name: 'services', path: '/app/services', auth: true },
+    { name: 'service-form', path: '/app/services/nouveau', auth: true },
+    { name: 'facilities', path: '/app/facilities', auth: true },
+    { name: 'assurances', path: '/app/assurances', auth: true },
+    { name: 'assurance-form', path: '/app/assurances/nouvelle', auth: true },
+    { name: 'utilisateurs', path: '/app/utilisateurs', auth: true },
+    { name: 'utilisateur-form', path: '/app/utilisateurs/nouveau', auth: true },
+    { name: 'habilitations', path: '/app/habilitations', auth: true },
+    { name: 'securite', path: '/app/securite', auth: true },
+    { name: 'catalogue-examens', path: '/app/catalogue-examens', auth: true },
+    { name: 'concepts', path: '/app/concepts', auth: true },
+    { name: 'import', path: '/app/import', auth: true },
   ],
 };
 const PASS_NAME = process.env.UI_PASS || 'reception';
