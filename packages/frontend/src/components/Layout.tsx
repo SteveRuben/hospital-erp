@@ -1,3 +1,4 @@
+import { onceForSession } from '../lib/onceForSession';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { AuthContext } from '../App';
@@ -78,9 +79,12 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 
   const checkStockAlerts = async () => {
     try {
+      // Once per login: the effect can run twice and the user object can be
+      // refreshed, which stacked identical warnings over the page.
+      if (!onceForSession('stock-alert', user?.id)) return;
       const { data } = await getStockAlerts();
       if (Array.isArray(data) && data.length > 0) {
-        showSnackbar(`⚠️ ${t(data.length > 1 ? 'shell.low_stock.other' : 'shell.low_stock.one', { n: data.length })}`, 'warning', 8000);
+        showSnackbar(t(data.length > 1 ? 'shell.low_stock.other' : 'shell.low_stock.one', { n: data.length }), 'warning', 8000);
       }
     } catch { /* ignore if endpoint not available */ }
   };

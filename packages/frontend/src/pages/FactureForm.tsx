@@ -4,6 +4,7 @@ import { getTarifs, createFacture } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import PatientTypeahead from '../components/PatientTypeahead';
 import { useMoney } from '../components/format';
+import { t } from '../i18n';
 
 interface Ligne {
   tarif_id: string;
@@ -46,15 +47,15 @@ export default function FactureForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const valid = lignes.filter(l => l.libelle && l.prix_unitaire > 0);
-    if (!patientId) { showSnackbar('Sélectionnez un patient', 'warning'); return; }
-    if (valid.length === 0) { showSnackbar('Ajoutez au moins une ligne valide', 'warning'); return; }
+    if (!patientId) { showSnackbar(t('invoice_form.patient_req'), 'warning'); return; }
+    if (valid.length === 0) { showSnackbar(t('invoice_form.line_req'), 'warning'); return; }
     setSubmitting(true);
     setError('');
     try {
       await createFacture({ patient_id: Number(patientId), lignes: valid, notes: notes || undefined });
-      showSnackbar('Facture créée', 'success');
+      showSnackbar(t('invoice_form.created'), 'success');
       navigate('/app/facturation');
-    } catch (err: any) { setError(err.response?.data?.error || 'Erreur'); }
+    } catch (err: any) { setError(err.response?.data?.error || t('common.save_error')); }
     finally { setSubmitting(false); }
   };
 
@@ -63,55 +64,55 @@ export default function FactureForm() {
   return (
     <div>
       <nav className="breadcrumb">
-        <a href="/app">Accueil</a><span className="breadcrumb-separator">/</span>
-        <a href="/app/facturation">Facturation</a><span className="breadcrumb-separator">/</span>
-        <span>Nouvelle facture</span>
+        <a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span>
+        <a href="/app/facturation">{t('billing.title')}</a><span className="breadcrumb-separator">/</span>
+        <span>{t('invoice_form.title')}</span>
       </nav>
-      <div className="page-header"><h1 className="page-title">Nouvelle facture</h1></div>
+      <div className="page-header"><h1 className="page-title">{t('invoice_form.title')}</h1></div>
 
       {error && <div className="notification notification-error mb-2"><i className="bi bi-exclamation-triangle"></i><span>{error}</span></div>}
 
-      <div className="tile" style={{ padding: '2rem' }}>
+      <div className="tile tile-roomy">
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label className="form-label">Patient *</label>
+            <label className="form-label">{t('common.patient')} *</label>
             <PatientTypeahead value={patientId} onChange={id => setPatientId(id)} required autoFocus />
           </div>
 
           <div className="form-group">
-            <label className="form-label">Notes</label>
-            <textarea className="form-input" rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Notes optionnelles..." />
+            <label className="form-label" htmlFor="invoice-notes">{t('receipt.notes')}</label>
+            <textarea id="invoice-notes" className="form-input" rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('invoice_form.notes_placeholder')} />
           </div>
 
-          <div style={{ marginTop: '1.5rem' }}>
+          <div className="invoice-lines">
             <div className="d-flex justify-between align-center mb-1">
-              <h4 style={{ fontSize: '0.875rem', fontWeight: 600 }}>Lignes de facturation</h4>
-              <button type="button" className="btn-ghost btn-sm" onClick={addLigne}><i className="bi bi-plus"></i> Ajouter une ligne</button>
+              <h4 className="section-subtitle">{t('invoice_form.lines')}</h4>
+              <button type="button" className="btn-ghost btn-sm" onClick={addLigne}><i className="bi bi-plus"></i> {t('invoice_form.add_line')}</button>
             </div>
 
             {lignes.map((l, i) => (
-              <div key={i} className="d-flex gap-1 align-center mb-1" style={{ alignItems: 'flex-start' }}>
-                <select className="form-select" style={{ width: '200px' }} value={l.tarif_id} onChange={e => updateLigne(i, 'tarif_id', e.target.value)}>
-                  <option value="">Tarif (optionnel)</option>
-                  {tarifs.map((t: any) => <option key={t.id} value={t.id}>{t.code} - {t.libelle}</option>)}
+              <div key={i} className="invoice-line">
+                <select className="form-select line-price" aria-label={t('invoice_form.price_list')} value={l.tarif_id} onChange={e => updateLigne(i, 'tarif_id', e.target.value)}>
+                  <option value="">{t('invoice_form.price_optional')}</option>
+                  {tarifs.map((tr: any) => <option key={tr.id} value={tr.id}>{tr.code} - {tr.libelle}</option>)}
                 </select>
-                <input type="text" className="form-input" style={{ flex: 1 }} value={l.libelle} onChange={e => updateLigne(i, 'libelle', e.target.value)} placeholder="Désignation" />
-                <input type="number" className="form-input" style={{ width: '60px' }} value={l.quantite} onChange={e => updateLigne(i, 'quantite', parseInt(e.target.value) || 1)} min={1} />
-                <input type="number" className="form-input" style={{ width: '120px' }} value={l.prix_unitaire || ''} onChange={e => updateLigne(i, 'prix_unitaire', parseFloat(e.target.value) || 0)} placeholder="Prix unitaire" min="0" />
-                <span style={{ width: '100px', textAlign: 'right', fontWeight: 600, fontSize: '0.8125rem' }}>{fmt(l.prix_unitaire * l.quantite)}</span>
-                {lignes.length > 1 && <button type="button" className="btn-icon" onClick={() => removeLigne(i)}><i className="bi bi-x"></i></button>}
+                <input type="text" className="form-input line-label" aria-label={t('billing.item')} value={l.libelle} onChange={e => updateLigne(i, 'libelle', e.target.value)} placeholder={t('billing.item')} />
+                <input type="number" className="form-input line-qty" aria-label={t('billing.qty')} value={l.quantite} onChange={e => updateLigne(i, 'quantite', parseInt(e.target.value) || 1)} min={1} />
+                <input type="number" className="form-input line-unit" aria-label={t('billing.unit_price')} value={l.prix_unitaire || ''} onChange={e => updateLigne(i, 'prix_unitaire', parseFloat(e.target.value) || 0)} placeholder={t('billing.unit_price')} min="0" />
+                <span className="line-amount">{fmt(l.prix_unitaire * l.quantite)}</span>
+                {lignes.length > 1
+                  ? <button type="button" className="btn-icon line-remove" onClick={() => removeLigne(i)} title={t('invoice_form.remove_line')} aria-label={t('invoice_form.remove_line')}><i className="bi bi-x"></i></button>
+                  : <span className="line-remove" />}
               </div>
             ))}
 
-            <div style={{ textAlign: 'right', marginTop: '1rem', fontSize: '1.25rem', fontWeight: 600 }}>
-              Total: {fmt(total)}
-            </div>
+            <div className="invoice-total">{t('invoice_form.total', { amount: fmt(total) })}</div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px solid var(--cds-ui-03)' }}>
-            <button type="button" className="btn-secondary" onClick={() => navigate('/app/facturation')}>Annuler</button>
+          <div className="form-actions">
+            <button type="button" className="btn-secondary" onClick={() => navigate('/app/facturation')}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary" disabled={submitting}>
-              {submitting ? 'Création...' : 'Créer la facture'}
+              {submitting ? t('common.saving') : t('invoice_form.create')}
             </button>
           </div>
         </form>

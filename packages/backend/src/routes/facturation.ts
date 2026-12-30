@@ -231,6 +231,23 @@ router.post('/paiements', authenticate, authorize('admin', 'comptable'), validat
   try {
     const { facture_id, montant, mode_paiement, reference, notes } = req.body;
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
+    // Check the invoice before taking money: every payment is also copied
+    // into the day's cash takings, so an overpayment or a payment on a
+    // closed invoice would inflate the till.
+    const target = await prisma.facture.findUnique({
+      where: { id: Number(facture_id) },
+      select: { statut: true, montantTotal: true, montantPaye: true },
+    });
+    if (!target) { res.status(404).json({ error: 'Facture non trouvée' }); return; }
+    if (target.statut === FactureStatut.payee || target.statut === FactureStatut.annulee) {
+      res.status(409).json({ error: target.statut === FactureStatut.payee ? 'Facture déjà soldée' : 'Facture annulée' });
+      return;
+    }
+    const reste = Number(target.montantTotal) - Number(target.montantPaye ?? 0);
+    if (Number(montant) > reste + 0.005) {
+      res.status(400).json({ error: `Le montant dépasse le reste à payer (${reste})` });
+      return;
+    }
     const paiement = await prisma.paiement.create({
       data: {
         factureId: Number(facture_id),
