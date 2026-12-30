@@ -180,3 +180,20 @@ describe('user administration stays within the admin\'s facility', () => {
     expect(data.facilityId).toBe(1);
   });
 });
+
+describe('chat moderation treats super admins as admins', () => {
+  it('a super admin may create a custom channel', async () => {
+    overrides['channel.create'] = async () => ({ id: 3 });
+    const res = await request(app).post('/api/chat/channels').set(as('super_admin')).send({ type: 'custom', name: 'Garde' });
+    expect(res.status).toBe(201);
+  });
+  it('a super admin may delete another user\'s message', async () => {
+    overrides['chatMessage.findUnique'] = async () => ({ authorId: 99, channelId: 3 });
+    const res = await request(app).delete('/api/chat/messages/5').set(as('super_admin'));
+    expect(res.status).toBe(200);
+  });
+  it('a nurse still may not delete another user\'s message', async () => {
+    overrides['chatMessage.findUnique'] = async () => ({ authorId: 99, channelId: 3 });
+    expect((await request(app).delete('/api/chat/messages/5').set(as('infirmier'))).status).toBe(403);
+  });
+});

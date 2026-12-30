@@ -65,7 +65,11 @@ export const globalRateLimit = createGlobalRateLimit();
 // Strict rate limit for auth endpoints (brute force protection)
 export const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // 10 login attempts per 15 min
+  // Counts failures only: a whole hospital often shares one public address,
+  // and a shift change must not lock everyone out. Per-account guessing is
+  // stopped by services/login-lockout.ts.
+  max: 30,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de tentatives de connexion, réessayez dans 15 minutes' },

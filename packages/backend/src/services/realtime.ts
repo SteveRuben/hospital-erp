@@ -18,8 +18,28 @@
 import type { Server as IOServer } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import type { JWTPayload } from '../types/index.js';
+import { isTokenBlacklisted, isSessionExpired } from './session.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'hospital_secret_key_2024';
+
+/**
+ * Same checks as middleware/auth.ts `authenticate`: pinned algorithm, 24h
+ * maximum age, full payload, password change done, not signed out, session
+ * not ended (suspension, role change, deletion, inactivity). Returns the
+ * user id, or null.
+ */
+export async function verifySocketToken(token: string): Promise<number | null> {
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'], maxAge: '24h' }) as JWTPayload;
+    if (!decoded.id || !decoded.username || !decoded.role) return null;
+    if (decoded.mcp === true) return null;
+    if (await isTokenBlacklisted(token)) return null;
+    if (await isSessionExpired(decoded.id, typeof decoded.iat === 'number' ? decoded.iat : undefined)) return null;
+    return decoded.id;
+  } catch {
+    return null;
+  }
+}
 
 let io: IOServer | null = null;
 
@@ -41,14 +61,11 @@ export function attachRealtime(httpServer: import('http').Server): void {
       const token = (socket.handshake.auth?.token as string | undefined)
         || (socket.handshake.headers.authorization?.toString().replace(/^Bearer\s+/i, ''));
       if (!token) return next(new Error('Token requis'));
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as JWTPayload;
-        if (!decoded.id) return next(new Error('Token malformé'));
-        (socket.data as { userId: number }).userId = decoded.id;
+      verifySocketToken(token).then((userId) => {
+        if (userId === null) return next(new Error('Token invalide'));
+        (socket.data as { userId: number }).userId = userId;
         next();
-      } catch {
-        next(new Error('Token invalide'));
-      }
+      }, () => next(new Error('Token invalide')));
     });
 
     io.on('connection', (socket) => {
@@ -97,4 +114,10 @@ export function emitToChannel(channelId: number, event: string, payload: unknown
   io.to(`channel:${channelId}`).emit(event, payload);
 }
 
-export default { attachRealtime, emitToUser, emitToChannel };
+/** Close every live connection of a user (their sessions were ended). */
+export function disconnectUser(userId: number): void {
+  if (!io) return;
+  io.in(`user:${userId}`).disconnectSockets(true);
+}
+
+export default { attachRealtime, emitToUser, emitToChannel, disconnectUser };

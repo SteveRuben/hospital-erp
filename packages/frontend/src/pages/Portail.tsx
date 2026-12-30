@@ -8,7 +8,6 @@ export default function Portail() {
   const [step, setStep] = useState<Step>('login');
   const [contact, setContact] = useState('');
   const [code, setCode] = useState('');
-  const [patientName, setPatientName] = useState('');
   const [token, setToken] = useState('');
   const [patient, setPatient] = useState<any>(null);
   const [rdvs, setRdvs] = useState<any[]>([]);
@@ -23,8 +22,7 @@ export default function Portail() {
   const requestOtp = async () => {
     setError(''); setLoading(true);
     try {
-      const { data } = await api.post('/portail/request-otp', { contact });
-      setPatientName(data.patient_name);
+      await api.post('/portail/request-otp', { contact });
       setStep('otp');
     } catch (err: any) { setError(err.response?.data?.error || 'Erreur'); }
     finally { setLoading(false); }
@@ -105,7 +103,7 @@ export default function Portail() {
             <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
               <i className="bi bi-shield-lock" style={{ fontSize: '2rem', color: '#0f62fe' }}></i>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 400 }}>Vérification</h2>
-              <p style={{ color: '#525252', fontSize: '0.8125rem' }}>Bonjour {patientName}, un code a été envoyé à {contact}</p>
+              <p style={{ color: '#525252', fontSize: '0.8125rem' }}>Si {contact} correspond à un dossier, un code vient d'y être envoyé.</p>
             </div>
             {error && <div style={{ background: '#ffd7d9', borderLeft: '3px solid #da1e28', padding: '0.5rem 0.75rem', marginBottom: '1rem', fontSize: '0.8125rem' }}>{error}</div>}
             <div style={{ marginBottom: '1rem' }}><label style={{ display: 'block', fontSize: '0.75rem', color: '#525252', marginBottom: '0.5rem' }}>Code à 6 chiffres</label><input type="text" value={code} onChange={e => setCode(e.target.value)} maxLength={6} placeholder="000000" style={{ width: '100%', padding: '0.6875rem 1rem', border: 'none', borderBottom: '1px solid #8d8d8d', background: '#f4f4f4', fontSize: '1.5rem', textAlign: 'center', letterSpacing: '0.5rem', boxSizing: 'border-box' }} /></div>

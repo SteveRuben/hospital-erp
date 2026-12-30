@@ -11,6 +11,12 @@ import { facilityScope } from '../services/facility-scope.js';
 import { blacklistToken, invalidateUserSessions, recordActivity } from '../services/session.js';
 import { logAudit } from '../services/audit.js';
 import mfa from '../services/mfa.js';
+import { lockRemainingMs, recordLoginFailure, clearLoginFailures } from '../services/login-lockout.js';
+
+const MFA_MAX_ATTEMPTS = 5;
+const accountLocked = (res: Response, ms: number) => {
+  res.status(429).json({ error: `Compte temporairement verrouillé après trop d'échecs, réessayez dans ${Math.ceil(ms / 60000)} min`, code: 'ACCOUNT_LOCKED' });
+};
 
 const router = Router();
 
@@ -42,7 +48,7 @@ async function verifyPassword(hash: string, password: string, userId?: number): 
 }
 
 // MFA challenge store (opaque IDs to prevent user enumeration)
-const mfaChallenges = new Map<string, { userId: number; expires: number }>();
+const mfaChallenges = new Map<string, { userId: number; username: string; expires: number; attempts: number }>();
 
 setInterval(() => {
   const now = Date.now();
@@ -69,10 +75,14 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
   try {
     const { username, password, mfa_token } = req.body;
 
+    const lockedMs = lockRemainingMs(username);
+    if (lockedMs > 0) { accountLocked(res, lockedMs); return; }
+
     const user = await prisma.user.findUnique({ where: { username } });
 
     if (!user) {
       await argon2.hash('dummy', ARGON2_OPTIONS);
+      recordLoginFailure(username);
       res.status(401).json({ error: 'Identifiants invalides' });
       return;
     }
@@ -80,6 +90,7 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
     const validPassword = await verifyPassword(user.password, password, user.id);
 
     if (!validPassword) {
+      recordLoginFailure(username);
       console.warn(`[SECURITY] Failed login attempt for user: ${username} from IP: ${req.ip}`);
       await logAudit({ userId: user.id, action: 'login', tableName: 'users', recordId: user.id, details: `Failed login from IP: ${req.ip}`, ip: req.ip || undefined });
       res.status(401).json({ error: 'Identifiants invalides' });
@@ -99,17 +110,19 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
     if (user.mfaEnabled) {
       if (!mfa_token) {
         const challengeId = crypto.randomUUID();
-        mfaChallenges.set(challengeId, { userId: user.id, expires: Date.now() + 5 * 60 * 1000 });
+        mfaChallenges.set(challengeId, { userId: user.id, username: user.username, expires: Date.now() + 5 * 60 * 1000, attempts: 0 });
         res.json({ mfa_required: true, challenge_id: challengeId });
         return;
       }
       const secret = await mfa.getMfaSecret(user.id);
       if (!secret || !mfa.verifyToken(mfa_token, secret)) {
+        recordLoginFailure(username);
         res.status(401).json({ error: 'Code MFA invalide' });
         return;
       }
     }
 
+    clearLoginFailures(username);
     const token = generateToken({ ...user, facilityId: user.facilityId ?? undefined }, user.must_change_password ?? false);
     await recordActivity(user.id);
 
@@ -149,13 +162,21 @@ router.post('/login/mfa', async (req: Request, res: Response): Promise<void> => 
       return;
     }
 
+    const lockedMs = lockRemainingMs(challenge.username);
+    if (lockedMs > 0) { mfaChallenges.delete(challenge_id); accountLocked(res, lockedMs); return; }
+
     const secret = await mfa.getMfaSecret(challenge.userId);
     if (!secret || !mfa.verifyToken(mfa_token, secret)) {
+      // A 6-digit code has a million values: cap the guesses per challenge.
+      challenge.attempts++;
+      if (challenge.attempts >= MFA_MAX_ATTEMPTS) mfaChallenges.delete(challenge_id);
+      recordLoginFailure(challenge.username);
       res.status(401).json({ error: 'Code MFA invalide' });
       return;
     }
 
     mfaChallenges.delete(challenge_id);
+    clearLoginFailures(challenge.username);
 
     const user = await prisma.user.findUnique({
       where: { id: challenge.userId },
@@ -172,6 +193,7 @@ router.post('/login/mfa', async (req: Request, res: Response): Promise<void> => 
       token,
       user: {
         id: user.id, username: user.username, role: user.role,
+        facilityId: user.facilityId ?? null,
         nom: user.nom, prenom: user.prenom,
         must_change_password: user.must_change_password ?? false,
         mfa_enabled: user.mfaEnabled ?? false,

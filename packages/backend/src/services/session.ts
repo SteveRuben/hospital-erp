@@ -233,6 +233,14 @@ export async function invalidateUserSessions(userId: number): Promise<void> {
     await redis.set(`revoked:${userId}`, String(nowSec), 'EX', REVOCATION_TTL_SEC).catch(() => {});
     await redis.del(`sess:${userId}`).catch(() => {});
   }
+  // Open live connections (chat, notifications) were signed in before the
+  // cut-off: close them. Imported lazily, realtime.ts imports this module.
+  try {
+    const { disconnectUser } = await import('./realtime.js');
+    disconnectUser(userId);
+  } catch (err) {
+    console.error('[SESSION] could not close live connections:', (err as Error).message);
+  }
 }
 
 export default {

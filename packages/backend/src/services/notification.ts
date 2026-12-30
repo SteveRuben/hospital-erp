@@ -1,16 +1,30 @@
 import nodemailer from 'nodemailer';
 import { prisma } from '../config/db.js';
 
+/** +237690001234 → ***1234, aline@example.org → a***@example.org */
+export const maskContact = (c: string): string => {
+  const at = c.indexOf('@');
+  if (at > 0) return `${c[0]}***${c.slice(at)}`;
+  return `***${c.slice(-4)}`;
+};
+
 // SMS provider interface — plug any provider (Twilio, Africa's Talking, etc.)
 interface SmsResult { success: boolean; messageId?: string; error?: string }
 
-const sendSms = async (to: string, message: string): Promise<SmsResult> => {
+export const sendSms = async (to: string, message: string): Promise<SmsResult> => {
   const provider = process.env.SMS_PROVIDER || 'log';
   const apiKey = process.env.SMS_API_KEY;
   const apiUrl = process.env.SMS_API_URL;
   const senderId = process.env.SMS_SENDER_ID || 'HospitalERP';
 
   if (provider === 'log' || !apiKey) {
+    // Outside production the message is printed so it can be read in dev.
+    // In production nothing was sent: say so, and never print the content
+    // (portal codes, patient names, results).
+    if (process.env.NODE_ENV === 'production') {
+      console.error(`[SMS] no SMS provider configured (SMS_PROVIDER / SMS_API_KEY): message to ${maskContact(to)} not sent`);
+      return { success: false, error: 'SMS non configuré' };
+    }
     console.log(`[SMS] To: ${to} | Message: ${message}`);
     return { success: true, messageId: 'log-' + Date.now() };
   }
@@ -45,8 +59,12 @@ const getMailTransporter = () => {
   });
 };
 
-const sendEmail = async (to: string, subject: string, html: string): Promise<{ success: boolean; error?: string }> => {
+export const sendEmail = async (to: string, subject: string, html: string): Promise<{ success: boolean; error?: string }> => {
   if (!process.env.SMTP_USER) {
+    if (process.env.NODE_ENV === 'production') {
+      console.error(`[EMAIL] no SMTP configured (SMTP_USER): message to ${maskContact(to)} not sent`);
+      return { success: false, error: 'Email non configuré' };
+    }
     console.log(`[EMAIL] To: ${to} | Subject: ${subject}`);
     return { success: true };
   }
