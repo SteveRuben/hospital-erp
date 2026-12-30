@@ -25,6 +25,8 @@ import { extractMentions, resolveMentions, BROADCAST_HANDLES } from '../services
 
 const router = Router();
 
+const isAdmin = (req: AuthRequest) => req.user!.role === 'admin' || req.user!.role === 'super_admin';
+
 async function isMember(channelId: number, userId: number): Promise<boolean> {
   const row = await prisma.channelMember.findUnique({
     where: { channelId_userId: { channelId, userId } },
@@ -69,7 +71,7 @@ router.post('/channels', authenticate, asyncHandler(async (req: AuthRequest, res
     res.status(400).json({ error: 'Type doit être "custom" ou "dm"' });
     return;
   }
-  if (type === 'custom' && req.user!.role !== 'admin') {
+  if (type === 'custom' && !isAdmin(req)) {
     res.status(403).json({ error: 'Seul un admin peut créer un canal custom' });
     return;
   }
@@ -289,7 +291,7 @@ router.delete('/messages/:id', authenticate, asyncHandler(async (req: AuthReques
   const id = Number(req.params.id);
   const msg = await prisma.chatMessage.findUnique({ where: { id }, select: { authorId: true, channelId: true } });
   if (!msg) { res.status(404).json({ error: 'Message non trouvé' }); return; }
-  if (msg.authorId !== req.user!.id && req.user!.role !== 'admin') {
+  if (msg.authorId !== req.user!.id && !isAdmin(req)) {
     res.status(403).json({ error: 'Vous ne pouvez supprimer que vos propres messages' });
     return;
   }

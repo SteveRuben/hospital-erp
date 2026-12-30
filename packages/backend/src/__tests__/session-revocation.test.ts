@@ -20,6 +20,15 @@ jest.unstable_mockModule('../config/db.js', () => {
   };
   return { prisma, query: jest.fn(async () => ({ rows: [] })), pool: {}, getClient: jest.fn(), default: { prisma } };
 });
+const mockDisconnectUser = jest.fn((_id: number) => {});
+jest.unstable_mockModule('../services/realtime.js', () => ({
+  verifySocketToken: jest.fn(async () => null),
+  attachRealtime: jest.fn(),
+  emitToUser: jest.fn(),
+  emitToChannel: jest.fn(),
+  disconnectUser: mockDisconnectUser,
+  default: {},
+}));
 jest.unstable_mockModule('../services/audit.js', () => ({ logAudit: jest.fn(async () => {}), auditCreate: jest.fn(), auditUpdate: jest.fn(), auditDelete: jest.fn(), default: {} }));
 
 const JWT_SECRET = 'test-secret-do-not-use-in-production-xxxxxxxxxxxxxxxx';
@@ -47,5 +56,10 @@ describe('ending a user\'s sessions', () => {
   it('leaves other users alone', async () => {
     await invalidateUserSessions(99);
     expect((await getMe(sign(-30, 6))).status).not.toBe(401);
+  });
+  it('closes the user\'s open live connections', async () => {
+    mockDisconnectUser.mockClear();
+    await invalidateUserSessions(8);
+    expect(mockDisconnectUser).toHaveBeenCalledWith(8);
   });
 });

@@ -6,11 +6,43 @@ import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 
 const router = Router();
-const PORTAL_SECRET = process.env.JWT_SECRET || 'hospital_secret_key_2024';
 import { validate, requestOtpSchema, verifyOtpSchema, bookRendezVousPortalSchema } from '../middleware/validation.js';
+import { sendSms, sendEmail } from '../services/notification.js';
 
-// Store OTPs in memory (in production, use Redis)
+// Portal tokens get their own key, derived from JWT_SECRET, and their own
+// audience: a staff token cannot be replayed here and a portal token cannot
+// be forged with the staff key. (middleware/auth.ts stops the process in
+// production when JWT_SECRET is unset.)
+const PORTAL_KEY = crypto.createHmac('sha256', process.env.JWT_SECRET || 'hospital_secret_key_2024').update('hospital-erp/portal-token/v1').digest();
+const PORTAL_AUDIENCE = 'hospital-erp-portal';
+
+// One-time codes, in memory like the rate limiters (one backend instance).
 const otpStore = new Map<string, { code: string; patientId: number; expires: number; attempts: number }>();
+const OTP_TTL_MS = 5 * 60 * 1000;
+
+// Codes asked for one contact, from any address: stops SMS flooding a
+// patient and restarting the 5-guesses-per-code count at will.
+const CONTACT_WINDOW_MS = 15 * 60 * 1000;
+const CONTACT_MAX_CODES = 3;
+const codesByContact = new Map<string, number[]>();
+function contactAllowed(contact: string, now = Date.now()): boolean {
+  const recent = (codesByContact.get(contact) ?? []).filter(t => now - t < CONTACT_WINDOW_MS);
+  if (recent.length >= CONTACT_MAX_CODES) { codesByContact.set(contact, recent); return false; }
+  recent.push(now);
+  codesByContact.set(contact, recent);
+  if (codesByContact.size > 50_000) {
+    for (const [k, v] of codesByContact) if (v.every(t => now - t >= CONTACT_WINDOW_MS)) codesByContact.delete(k);
+  }
+  return true;
+}
+
+const otpRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Trop de demandes de code, réessayez dans 15 minutes' },
+});
 
 // Rate limit on OTP verification (brute-force protection)
 const otpVerifyLimiter = rateLimit({
@@ -21,31 +53,38 @@ const otpVerifyLimiter = rateLimit({
   message: { error: 'Trop de tentatives, réessayez dans 5 minutes' },
 });
 
+// Same answer whether or not the contact belongs to a patient.
+const CODE_SENT = { message: 'Si ce contact correspond à un dossier, un code vient d\'y être envoyé.' };
+
 // Request OTP
-router.post('/request-otp', validate(requestOtpSchema), async (req: Request, res: Response): Promise<void> => {
+router.post('/request-otp', otpRequestLimiter, validate(requestOtpSchema), async (req: Request, res: Response): Promise<void> => {
   try {
-    const { contact } = req.body; // phone or email
-    if (!contact) { res.status(400).json({ error: 'Téléphone ou email requis' }); return; }
+    const { contact } = req.body as { contact: string };
+    if (!contactAllowed(contact)) { res.status(429).json({ error: 'Trop de demandes de code pour ce contact, réessayez dans 15 minutes' }); return; }
 
     const patient = await prisma.patient.findFirst({
       where: {
         archived: false,
         OR: [{ telephone: contact }, { email: contact }],
       },
-      select: { id: true, nom: true, prenom: true },
+      select: { id: true },
     });
-    if (!patient) { res.status(404).json({ error: 'Aucun patient trouvé avec ce contact' }); return; }
+    if (!patient) { res.json(CODE_SENT); return; }
 
-    // SECURITY: Use crypto.randomInt() instead of Math.random() for OTP generation
-    const code = String(crypto.randomInt(100000, 999999)); // 6 digits, cryptographically secure
-    otpStore.set(contact, { code, patientId: patient.id, expires: Date.now() + 5 * 60 * 1000, attempts: 0 }); // 5 min
+    const code = String(crypto.randomInt(100000, 1000000)); // 6 digits, cryptographically secure
+    otpStore.set(contact, { code, patientId: patient.id, expires: Date.now() + OTP_TTL_MS, attempts: 0 });
 
-    // In production, send via SMS/email
-    console.log(`[PORTAIL] OTP for ${contact}: ${code}`);
+    const text = `Votre code de connexion au portail patient : ${code} (valable 5 minutes). Ne le communiquez à personne.`;
+    const result = contact.includes('@')
+      ? await sendEmail(contact, 'Code de connexion au portail patient', `<p>${text}</p>`)
+      : await sendSms(contact, text);
+    if (!result.success) console.error('[PORTAIL] code delivery failed for patient', patient.id);
 
-    res.json({ message: 'Code envoyé', patient_name: `${patient.prenom} ${patient.nom}` });
+    res.json(CODE_SENT);
   } catch (err) { console.error(err); res.status(500).json({ error: 'Erreur serveur' }); }
 });
+
+const sameCode = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 // Verify OTP — rate-limited + max attempts per OTP
 router.post('/verify-otp', otpVerifyLimiter, validate(verifyOtpSchema), async (req: Request, res: Response): Promise<void> => {
@@ -67,13 +106,13 @@ router.post('/verify-otp', otpVerifyLimiter, validate(verifyOtpSchema), async (r
       return;
     }
 
-    if (stored.code !== code) { res.status(401).json({ error: 'Code incorrect' }); return; }
+    if (!sameCode(stored.code, String(code))) { res.status(401).json({ error: 'Code incorrect' }); return; }
 
     otpStore.delete(contact);
     const token = jwt.sign(
       { patientId: stored.patientId, type: 'portal' },
-      PORTAL_SECRET,
-      { algorithm: 'HS256', expiresIn: '1h', issuer: 'hospital-erp' }
+      PORTAL_KEY,
+      { algorithm: 'HS256', expiresIn: '1h', issuer: 'hospital-erp', audience: PORTAL_AUDIENCE }
     );
 
     const patient = await prisma.patient.findUnique({
@@ -89,8 +128,8 @@ const portalAuth = (req: Request, res: Response, next: () => void) => {
   const token = req.headers.authorization?.split(' ')[1];
   if (!token) { res.status(401).json({ error: 'Token requis' }); return; }
   try {
-    const decoded = jwt.verify(token, PORTAL_SECRET, { algorithms: ['HS256'] }) as { patientId: number; type: string };
-    if (decoded.type !== 'portal') { res.status(401).json({ error: 'Token invalide' }); return; }
+    const decoded = jwt.verify(token, PORTAL_KEY, { algorithms: ['HS256'], issuer: 'hospital-erp', audience: PORTAL_AUDIENCE }) as { patientId: number; type: string };
+    if (decoded.type !== 'portal' || !Number.isInteger(decoded.patientId)) { res.status(401).json({ error: 'Token invalide' }); return; }
     (req as any).patientId = decoded.patientId;
     next();
   } catch { res.status(401).json({ error: 'Token expiré' }); }

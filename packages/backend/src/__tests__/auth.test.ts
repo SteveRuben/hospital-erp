@@ -236,3 +236,67 @@ describe('Content-Security-Policy', () => {
     expect(connect).not.toMatch(/googleapis|gstatic|jsdelivr/);
   });
 });
+
+describe('Login brute force (OWASP A07)', () => {
+  beforeEach(() => {
+    mockUserFindUnique.mockReset();
+    mockArgonVerify.mockReset();
+    mockArgonHash.mockResolvedValue('$argon2id$mock-dummy-hash');
+    mockRecordActivity.mockResolvedValue();
+  });
+
+  const victim = { id: 42, username: 'caissier1', role: 'comptable', password: '$argon2id$realhash', nom: 'C', prenom: 'K', must_change_password: false, mfaEnabled: false };
+
+  it('locks the account after 10 failed passwords, even when the right one is then given', async () => {
+    mockUserFindUnique.mockResolvedValue(victim);
+    mockArgonVerify.mockResolvedValue(false);
+    for (let i = 0; i < 10; i++) {
+      const r = await request(app).post('/api/auth/login').set('X-Forwarded-For', `10.0.0.${i}`).send({ username: 'caissier1', password: 'wrong' });
+      expect(r.status).toBe(401);
+    }
+    mockArgonVerify.mockResolvedValue(true);
+    const res = await request(app).post('/api/auth/login').send({ username: 'caissier1', password: 'correct' });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('ACCOUNT_LOCKED');
+    expect(res.body.token).toBeUndefined();
+  });
+
+  it('locks unknown usernames the same way, so the lock reveals nothing', async () => {
+    mockUserFindUnique.mockResolvedValue(null);
+    for (let i = 0; i < 10; i++) {
+      await request(app).post('/api/auth/login').send({ username: 'ghost-user', password: 'wrong' });
+    }
+    const res = await request(app).post('/api/auth/login').send({ username: 'ghost-user', password: 'wrong' });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('ACCOUNT_LOCKED');
+  });
+
+  it('a successful login clears earlier failures', async () => {
+    const u = { ...victim, id: 43, username: 'infirmier9' };
+    mockUserFindUnique.mockResolvedValue(u);
+    mockArgonVerify.mockResolvedValue(false);
+    for (let i = 0; i < 9; i++) await request(app).post('/api/auth/login').send({ username: 'infirmier9', password: 'wrong' });
+    mockArgonVerify.mockResolvedValueOnce(true);
+    expect((await request(app).post('/api/auth/login').send({ username: 'infirmier9', password: 'correct' })).status).toBe(200);
+    mockArgonVerify.mockResolvedValue(false);
+    const res = await request(app).post('/api/auth/login').send({ username: 'infirmier9', password: 'wrong' });
+    expect(res.status).toBe(401);
+  });
+
+  it('an MFA challenge dies after 5 wrong codes', async () => {
+    const u = { ...victim, id: 44, username: 'medecin7', mfaEnabled: true };
+    mockUserFindUnique.mockResolvedValue(u);
+    mockArgonVerify.mockResolvedValueOnce(true);
+    const ip = '10.9.9.9';
+    const first = await request(app).post('/api/auth/login').set('X-Forwarded-For', ip).send({ username: 'medecin7', password: 'correct' });
+    const challenge_id = first.body.challenge_id;
+    expect(typeof challenge_id).toBe('string');
+    for (let i = 0; i < 5; i++) {
+      const r = await request(app).post('/api/auth/login/mfa').set('X-Forwarded-For', ip).send({ challenge_id, mfa_token: '000000' });
+      expect(r.body.error).toBe('Code MFA invalide');
+    }
+    const res = await request(app).post('/api/auth/login/mfa').set('X-Forwarded-For', ip).send({ challenge_id, mfa_token: '000000' });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatch(/Challenge expiré/);
+  });
+});
