@@ -143,7 +143,9 @@ app.use(enforceHttps);
 app.use(globalRateLimit);
 
 // Body parsing with size limit (OWASP A08)
-app.use(express.json({ limit: '1mb' }));
+// rawBody is kept for webhook signature checks (the body is sanitised below,
+// so a signature must be computed over the bytes as received).
+app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = buf; } }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
 // OWASP A03 - Input sanitization

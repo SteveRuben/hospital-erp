@@ -6,6 +6,7 @@ import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { UserRole } from '../types/index.js';
 import { Sexe } from '@prisma/client';
+import { facilityScope } from '../services/facility-scope.js';
 import { parseCsv, mapPatientFields, mapMedecinFields, mapTarifFields, mapUserFields } from '../services/import.js';
 
 const router = Router();
@@ -138,6 +139,8 @@ router.post('/users', authenticate, authorize('admin'), upload.single('file'), a
     const rows = parseCsv(req.file.buffer.toString('utf-8'));
     let imported = 0, errors: string[] = [];
     const credentials: Array<{ username: string; password: string }> = [];
+    const scope = facilityScope(req.user);
+    const importFacility = scope.kind === 'restricted' ? scope.facilityId : null;
     for (let i = 0; i < rows.length; i++) {
       try {
         const u = mapUserFields(rows[i]);
@@ -164,6 +167,8 @@ router.post('/users', authenticate, authorize('admin'), upload.single('file'), a
               prenom: u.prenom,
               telephone: u.telephone,
               must_change_password: true,
+              // Imported accounts belong to the importing admin's facility.
+              ...(importFacility !== null ? { facilityId: importFacility } : {}),
             },
           });
           credentials.push({ username: u.username, password: plainPassword });

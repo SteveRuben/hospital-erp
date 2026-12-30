@@ -1,11 +1,12 @@
 import { Router, Response } from 'express';
 import { prisma } from '../config/db.js';
-import { authenticate, AuthRequest } from '../middleware/auth.js';
+import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
+import { REPORTS_READ } from '../config/rbac.js';
 
 const router = Router();
 
 // Patients par période
-router.get('/patients-periode', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/patients-periode', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: bigint }>>`
       SELECT TO_CHAR(created_at, 'YYYY-MM') as mois, COUNT(*)::bigint as total
@@ -20,7 +21,7 @@ router.get('/patients-periode', authenticate, async (_req: AuthRequest, res: Res
 });
 
 // Consultations par médecin
-router.get('/consultations-medecin', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/consultations-medecin', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     // P0-6 Phase 2: medecins live in users now.
     const rows = await prisma.$queryRaw<Array<{ nom: string | null; prenom: string | null; specialite: string | null; total: bigint }>>`
@@ -36,7 +37,7 @@ router.get('/consultations-medecin', authenticate, async (_req: AuthRequest, res
 });
 
 // Recettes par service
-router.get('/recettes-service', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/recettes-service', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ nom: string; total: string | number }>>`
       SELECT s.nom, COALESCE(SUM(r.montant), 0) as total
@@ -50,7 +51,7 @@ router.get('/recettes-service', authenticate, async (_req: AuthRequest, res: Res
 });
 
 // Recettes mensuelles (12 derniers mois)
-router.get('/recettes-mensuelles', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/recettes-mensuelles', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: string | number }>>`
       SELECT TO_CHAR(date_recette, 'YYYY-MM') as mois, SUM(montant) as total
@@ -64,7 +65,7 @@ router.get('/recettes-mensuelles', authenticate, async (_req: AuthRequest, res: 
 });
 
 // Dépenses mensuelles
-router.get('/depenses-mensuelles', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/depenses-mensuelles', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: string | number }>>`
       SELECT TO_CHAR(date_depense, 'YYYY-MM') as mois, SUM(montant) as total
@@ -78,7 +79,7 @@ router.get('/depenses-mensuelles', authenticate, async (_req: AuthRequest, res: 
 });
 
 // Top diagnostics
-router.get('/top-diagnostics', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/top-diagnostics', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ diagnostic: string; total: bigint }>>`
       SELECT diagnostic, COUNT(*)::bigint as total
@@ -93,7 +94,7 @@ router.get('/top-diagnostics', authenticate, async (_req: AuthRequest, res: Resp
 });
 
 // Occupation des lits
-router.get('/occupation-lits', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/occupation-lits', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ pavillon: string; total_lits: bigint; occupes: bigint; disponibles: bigint }>>`
       SELECT p.nom as pavillon,
@@ -114,7 +115,7 @@ router.get('/occupation-lits', authenticate, async (_req: AuthRequest, res: Resp
 });
 
 // Activité labo
-router.get('/activite-labo', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/activite-labo', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ type_examen: string; total: bigint; revenus: string | number }>>`
       SELECT type_examen, COUNT(*)::bigint as total, COALESCE(SUM(montant), 0) as revenus
@@ -131,7 +132,7 @@ router.get('/activite-labo', authenticate, async (_req: AuthRequest, res: Respon
 // laboratoire demandé par la direction.
 //
 // Réponse : Array<{ period, type_examen, count, revenus }>
-router.get('/labo-par-periode', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/labo-par-periode', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const granularity = String(req.query.granularity || 'month');
     if (!['day', 'week', 'month', 'year'].includes(granularity)) {
@@ -201,7 +202,7 @@ router.get('/labo-par-periode', authenticate, async (req: AuthRequest, res: Resp
 // Réponse : Array<{ period: 'YYYY-MM-DD' | 'YYYY-MM' | 'YYYY', service_id, service_nom, patients: number }>
 // `period` est le début du bucket. Les services sans activité dans l'intervalle
 // sont omis (= 0 implicite côté UI).
-router.get('/patients-by-service-period', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const granularity = String(req.query.granularity || 'month');
     if (!['week', 'month', 'year'].includes(granularity)) {
@@ -263,7 +264,7 @@ router.get('/patients-by-service-period', authenticate, async (req: AuthRequest,
 });
 
 // Répartition par mode de paiement
-router.get('/modes-paiement', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/modes-paiement', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mode_paiement: string; nb: bigint; total: string | number }>>`
       SELECT mode_paiement, COUNT(*)::bigint as nb, SUM(montant) as total

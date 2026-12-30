@@ -123,6 +123,19 @@ export function getSessionStoreStatus(): SessionStoreStatus {
 // token revoked during a Redis blip is still rejected by this instance.
 const memBlacklist = new Map<string, number>();
 const memSessions = new Map<number, number>();
+// userId → epoch second: tokens issued before it are dead (see invalidateUserSessions).
+const memRevokedBefore = new Map<number, number>();
+// Longest a token can live (auth.ts verifies with maxAge 24h), plus margin.
+const REVOCATION_TTL_SEC = 25 * 60 * 60;
+
+async function revokedBefore(userId: number): Promise<number | undefined> {
+  let sec = memRevokedBefore.get(userId);
+  if (useRedis()) {
+    const v = await redis.get(`revoked:${userId}`).catch(() => null);
+    if (v) sec = Math.max(sec ?? 0, parseInt(v, 10));
+  }
+  return sec;
+}
 
 // Cleanup for in-memory store. Use a fixed 12-hour bound rather than
 // the configured timeout because this is only housekeeping for the
@@ -182,7 +195,14 @@ export async function recordActivity(userId: number): Promise<void> {
 /**
  * Check if session has timed out (server-side)
  */
-export async function isSessionExpired(userId: number): Promise<boolean> {
+export async function isSessionExpired(userId: number, issuedAtSec?: number): Promise<boolean> {
+  // A token issued before the user's sessions were ended is over, whatever
+  // its activity. Same-second tokens survive, so the fresh token handed back
+  // by change-password right after the revocation keeps working.
+  if (issuedAtSec !== undefined) {
+    const cutoff = await revokedBefore(userId);
+    if (cutoff !== undefined && issuedAtSec < cutoff) return true;
+  }
   const timeoutMs = await getSessionTimeoutMs();
   let lastActivity: number | undefined;
   if (useRedis()) {
@@ -199,9 +219,18 @@ export async function isSessionExpired(userId: number): Promise<boolean> {
 /**
  * Invalidate all sessions for a user (e.g., password change)
  */
+/**
+ * End every session of a user: all tokens issued before now stop working.
+ * (This used to delete the activity record only, which the check reads as
+ * "first request", so existing tokens went on working until they expired.)
+ * Kept in Redis when configured; in-memory only otherwise, which a restart clears.
+ */
 export async function invalidateUserSessions(userId: number): Promise<void> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  memRevokedBefore.set(userId, nowSec);
   memSessions.delete(userId);
   if (useRedis()) {
+    await redis.set(`revoked:${userId}`, String(nowSec), 'EX', REVOCATION_TTL_SEC).catch(() => {});
     await redis.del(`sess:${userId}`).catch(() => {});
   }
 }

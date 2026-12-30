@@ -5,11 +5,12 @@ import { validate, createRecetteSchema, createDepenseSchema, createSortieFondsSc
 import { auditCreate, auditDelete } from '../services/audit.js';
 import { facilityScope } from '../services/facility-scope.js';
 import { Prisma } from '@prisma/client';
+import { FINANCE_READ } from '../config/rbac.js';
 
 const router = Router();
 
 // Recettes
-router.get('/recettes', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/recettes', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { date_debut, date_fin, service_id, patient_id, inclure_annulees } = req.query;
     const scope = facilityScope(req.user!, req.headers['x-facility-id']);
@@ -71,7 +72,7 @@ router.delete('/recettes/:id', authenticate, authorize('admin', 'comptable'), as
 });
 
 // Dépenses
-router.get('/depenses', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/depenses', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { date_debut, date_fin, type_depense, inclure_annulees } = req.query;
     const scope = facilityScope(req.user!, req.headers['x-facility-id']);
@@ -128,7 +129,7 @@ router.delete('/depenses/:id', authenticate, authorize('admin'), async (req: Aut
 
 // Sorties de fonds — espèces retirées de la caisse (versement banque, remise
 // au directeur...). Ce n'est pas une charge : exclu du bilan, déduit du solde caisse.
-router.get('/sorties-fonds', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/sorties-fonds', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { date_debut, date_fin, inclure_annulees } = req.query;
     const scope = facilityScope(req.user!, req.headers['x-facility-id']);
@@ -258,14 +259,14 @@ async function computeCaisseJour(scope: ReturnType<typeof facilityScope>) {
 }
 
 // Caisse — exclude annulled records
-router.get('/caisse', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/caisse', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     res.json(await computeCaisseJour(facilityScope(req.user!, req.headers['x-facility-id'])));
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
 // Clôtures de caisse
-router.get('/caisse/clotures', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/caisse/clotures', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const scope = facilityScope(req.user!, req.headers['x-facility-id']);
     const facilityClause = scope.kind === 'restricted'
@@ -320,7 +321,7 @@ router.post('/caisse/cloture', authenticate, authorize('admin', 'comptable'), va
 
 
 // Bilan — exclude annulled records
-router.get('/bilan', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/bilan', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { annee, mois } = req.query;
     const year = Number(annee) || new Date().getFullYear();

@@ -2,10 +2,12 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import argon2 from 'argon2';
 import { prisma } from '../config/db.js';
+import { Prisma } from '@prisma/client';
 import { authenticate, authorize, generateToken, AuthRequest } from '../middleware/auth.js';
 import { validate, loginSchema, createUserSchema } from '../middleware/validation.js';
 import { validatePassword } from '../middleware/security.js';
 import { UserRole } from '../types/index.js';
+import { facilityScope } from '../services/facility-scope.js';
 import { blacklistToken, invalidateUserSessions, recordActivity } from '../services/session.js';
 import { logAudit } from '../services/audit.js';
 import mfa from '../services/mfa.js';
@@ -319,12 +321,34 @@ router.post('/dismiss-onboarding', authenticate, async (req: AuthRequest, res: R
 const USER_ROLES = ['admin', 'medecin', 'comptable', 'laborantin', 'reception', 'pharmacien', 'infirmier', 'super_admin', 'chef_pole'] as const;
 
 /** Sends 403 and returns true when the caller may not act on this account. */
+/**
+ * Facility an admin's user administration is limited to, or null for "all"
+ * (super_admin, or an admin with no facility, as in a single-hospital setup).
+ */
+function adminFacility(req: AuthRequest): number | null {
+  const scope = facilityScope(req.user);
+  return scope.kind === 'restricted' ? scope.facilityId : null;
+}
+
+/** Users an admin may list: their facility's, plus unassigned (legacy) accounts. */
+export function userScopeWhere(req: AuthRequest): Prisma.UserWhereInput {
+  const fid = adminFacility(req);
+  return fid === null ? {} : { OR: [{ facilityId: fid }, { facilityId: null }] };
+}
+
 async function denySuperAdminTarget(req: AuthRequest, res: Response, targetId: number): Promise<boolean> {
   if (req.user!.role === 'super_admin') return false;
-  const target = await prisma.user.findUnique({ where: { id: targetId }, select: { role: true } });
+  const target = await prisma.user.findUnique({ where: { id: targetId }, select: { role: true, facilityId: true } });
   if (target?.role === 'super_admin') {
     console.warn(`[SECURITY] ${req.user!.username} (${req.user!.role}) tried to act on super_admin account #${targetId} via ${req.method} ${req.originalUrl}`);
     res.status(403).json({ error: 'Seul un super administrateur peut gérer ce compte' });
+    return true;
+  }
+  // An admin manages the users of their own facility only.
+  const fid = adminFacility(req);
+  if (fid !== null && target?.facilityId != null && target.facilityId !== fid) {
+    console.warn(`[SECURITY] ${req.user!.username} (facility ${fid}) tried to act on user #${targetId} of facility ${target.facilityId} via ${req.method} ${req.originalUrl}`);
+    res.status(403).json({ error: 'Ce compte appartient à un autre établissement' });
     return true;
   }
   return false;
@@ -359,7 +383,8 @@ router.post('/users', authenticate, authorize('admin', 'super_admin'), validate(
         nom,
         prenom,
         telephone,
-        ...(facility_id ? { facility: { connect: { id: facility_id } } } : {}),
+        // An admin creates users in their own facility; only a super admin picks one.
+        ...((() => { const fid = req.user!.role === 'super_admin' ? facility_id : (adminFacility(req) ?? facility_id); return fid ? { facility: { connect: { id: Number(fid) } } } : {}; })()),
       },
       select: { id: true, username: true, role: true, nom: true, prenom: true },
     });
@@ -464,9 +489,10 @@ router.put('/me/mention-handle', authenticate, async (req: AuthRequest, res: Res
 });
 
 // Get all users (admin only)
-router.get('/users', authenticate, authorize('admin'), async (_req: Request, res: Response): Promise<void> => {
+router.get('/users', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const users = await prisma.user.findMany({
+      where: userScopeWhere(req),
       select: {
         id: true, username: true, role: true, nom: true, prenom: true, telephone: true,
         mfaEnabled: true, suspended: true, suspendedAt: true, createdAt: true,
@@ -697,6 +723,9 @@ router.put('/users/:id', authenticate, authorize('admin'), async (req: AuthReque
     });
 
     await logAudit({ userId: req.user!.id, action: 'update', tableName: 'users', recordId: id, before, after: data as Record<string, unknown> });
+    // The role lives in the token: end the user's sessions so the old role
+    // stops working now rather than when the token expires.
+    if (data.role !== undefined && data.role !== before.role) await invalidateUserSessions(id);
 
     res.json(updated);
   } catch (err) {
@@ -712,6 +741,7 @@ router.delete('/users/:id', authenticate, authorize('admin'), async (req: AuthRe
     if (await denySuperAdminTarget(req, res, id)) return;
     try {
       const deleted = await prisma.user.delete({ where: { id }, select: { id: true, username: true } });
+      await invalidateUserSessions(id);
       await logAudit({ userId: req.user!.id, action: 'delete', tableName: 'users', recordId: id, details: `Deleted user ${deleted.username}` });
       res.json({ message: 'Utilisateur supprimé' });
     } catch {

@@ -7,6 +7,8 @@ import { validate, createMedicamentSchema, createStockSchema, createMouvementSch
 import { notifyMany } from '../services/notify.js';
 import { billPharmacie, billDispensation } from '../services/billing.js';
 import { auditUpdate } from '../services/audit.js';
+import { STOCK_WRITE, DISPENSE } from '../config/rbac.js';
+import { requirePatientAccess } from '../middleware/patient-access.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -326,7 +328,7 @@ async function resolveStockTarget(medicamentId: number, lotVal: string | null): 
   return candidates[0] ?? null;
 }
 
-router.post('/mouvements', authenticate, validate(createMouvementSchema), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/mouvements', authenticate, authorize(...STOCK_WRITE), validate(createMouvementSchema), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { medicament_id, type_mouvement, quantite, lot, motif } = req.body;
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
@@ -458,7 +460,7 @@ router.post('/mouvements/:id/rejeter', authenticate, authorize('admin'), async (
 });
 
 // === DISPENSATIONS ===
-router.post('/dispensations', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/dispensations', authenticate, authorize(...DISPENSE), requirePatientAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { patient_id, prescription_id, medicament_id, quantite_delivree, notes } = req.body;
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
@@ -563,7 +565,7 @@ router.get('/alerts/expirations', authenticate, async (_req: AuthRequest, res: R
 // Wrapped in prisma.$transaction so partial failure rolls back all stock
 // movements + dispensations. Without this, a mid-cart error left stock
 // decremented without a movement-log entry (cash-register integrity hazard).
-router.post('/vente', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/vente', authenticate, authorize(...STOCK_WRITE), requirePatientAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { items, patient_id } = req.body;
     // items: Array<{ medicament_id: number; quantite: number; prix_unitaire?: number }>

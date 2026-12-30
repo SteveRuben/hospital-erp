@@ -1294,7 +1294,7 @@
   "perms.tab.permissions": "Permissions par rôle",
   "perms.tab.menu": "Organisation du menu",
   "perms.tab.resume": "Résumé par rôle",
-  "perms.hint": "Cliquez sur une case pour donner ou retirer l'accès. Chaque changement est enregistré immédiatement.",
+  "perms.hint": "Cliquez sur une case pour afficher ou masquer un menu pour ce rôle ; chaque changement est enregistré immédiatement. Ces cases décident des menus visibles : le serveur applique en plus ses propres limites par rôle (finances, rapports, stock de pharmacie, messages aux patients, administration).",
   "perms.module": "Module",
   "perms.grant": "Donner à {{role}} l'accès à {{module}}",
   "perms.revoke": "Retirer à {{role}} l'accès à {{module}}",

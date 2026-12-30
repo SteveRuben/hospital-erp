@@ -1294,7 +1294,7 @@
   "perms.tab.permissions": "Permisos por rol",
   "perms.tab.menu": "Organización del menú",
   "perms.tab.resume": "Resumen por rol",
-  "perms.hint": "Haga clic en una casilla para dar o quitar el acceso. Cada cambio se guarda de inmediato.",
+  "perms.hint": "Haga clic en una casilla para mostrar u ocultar un menú para ese rol; cada cambio se guarda de inmediato. Estas casillas deciden los menús visibles: el servidor aplica además sus propios límites por rol (finanzas, informes, stock de farmacia, mensajes a pacientes, administración).",
   "perms.module": "Módulo",
   "perms.grant": "Dar a {{role}} acceso a {{module}}",
   "perms.revoke": "Quitar a {{role}} el acceso a {{module}}",

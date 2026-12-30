@@ -5,6 +5,7 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { generateFactureHtml, generateSortieFondsHtml, generateClotureCaisseHtml, generateOrdonnanceHtml, generateResultatLaboHtml, generateResumeSortieHtml, generateFicheTransmissionHtml, loadEstablishment } from '../services/print.js';
 import { canAccessPatient } from '../services/access-control.js';
 import { facilityScope } from '../services/facility-scope.js';
+import { requirePatientAccess } from '../middleware/patient-access.js';
 
 const router = Router();
 
@@ -95,7 +96,7 @@ router.get('/cloture-caisse/:id', authenticate, authorize('admin', 'comptable'),
 }));
 
 // Print ordonnance
-router.get('/ordonnance/:patientId', authenticate, asyncHandler(async (req, res) => {
+router.get('/ordonnance/:patientId', authenticate, requirePatientAccess, asyncHandler(async (req, res) => {
   const { medecin_id } = req.query;
   const patient = await prisma.patient.findUnique({
     where: { id: Number(req.params.patientId) },
@@ -130,7 +131,7 @@ router.get('/ordonnance/:patientId', authenticate, asyncHandler(async (req, res)
 }));
 
 // Print lab results
-router.get('/labo/:patientId', authenticate, asyncHandler(async (req, res) => {
+router.get('/labo/:patientId', authenticate, requirePatientAccess, asyncHandler(async (req, res) => {
   const patient = await prisma.patient.findUnique({
     where: { id: Number(req.params.patientId) },
     select: { nom: true, prenom: true },

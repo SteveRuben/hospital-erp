@@ -238,13 +238,28 @@ router.post('/cancel/:reference', authenticate, authorize('admin', 'comptable', 
 });
 
 /**
- * Webhook Remita — point de branchement quand les credentials seront
- * provisionnés. Pour l'instant accepte simplement un POST signé
- * 'X-Remita-Signature' et marque le paiement payé. À durcir avec la
- * vraie vérif HMAC quand Remita aura partagé la clé partagée.
+ * Webhook Remita (OWASP A08). Unauthenticated by nature, so it must prove
+ * where it comes from: X-Remita-Signature = hex HMAC-SHA256 of the raw body
+ * with REMITA_WEBHOOK_SECRET. Fails closed: with no secret configured every
+ * call is refused (it used to accept anything and mark the payment paid).
+ * Align the scheme with Remita's documentation when the account is set up.
  */
+function validRemitaSignature(req: { headers: Record<string, unknown>; rawBody?: Buffer }, secret: string): boolean {
+  const sig = req.headers['x-remita-signature'];
+  if (typeof sig !== 'string' || !/^[0-9a-f]{64}$/i.test(sig) || !req.rawBody) return false;
+  const expected = crypto.createHmac('sha256', secret).update(req.rawBody).digest();
+  return crypto.timingSafeEqual(expected, Buffer.from(sig, 'hex'));
+}
+
 router.post('/webhook/remita', async (req, res): Promise<void> => {
   try {
+    const secret = process.env.REMITA_WEBHOOK_SECRET;
+    if (!secret) { res.status(503).json({ error: 'Webhook non configuré' }); return; }
+    if (!validRemitaSignature(req as unknown as { headers: Record<string, unknown>; rawBody?: Buffer }, secret)) {
+      console.warn(`[SECURITY] Remita webhook with invalid signature from ${req.ip}`);
+      res.status(401).end();
+      return;
+    }
     const { reference, status, external_ref } = req.body as { reference?: string; status?: string; external_ref?: string };
     if (!reference) { res.status(400).end(); return; }
     const intent = await prisma.paymentIntent.findUnique({ where: { reference } });

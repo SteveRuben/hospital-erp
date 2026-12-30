@@ -86,7 +86,7 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
     }
 
     // Server-side session timeout check
-    if (await isSessionExpired(decoded.id)) {
+    if (await isSessionExpired(decoded.id, typeof decoded.iat === 'number' ? decoded.iat : undefined)) {
       res.status(401).json({ error: 'Session expirée par inactivité' });
       return;
     }
@@ -109,7 +109,10 @@ export const authenticate = async (req: AuthRequest, res: Response, next: NextFu
 // OWASP A01 - Authorization
 export const authorize = (...roles: UserRole[]) => {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
-    if (!req.user || !roles.includes(req.user.role)) {
+    // super_admin is above every facility admin: it passes wherever admin does
+    // (it used to be refused by every admin-only route, /api/auth/users included).
+    const ok = !!req.user && (roles.includes(req.user.role) || (req.user.role === 'super_admin' && roles.includes('admin')));
+    if (!ok) {
       console.warn(`[SECURITY] Unauthorized access attempt: user=${req.user?.username || 'unknown'} path=${req.path} required=${roles.join(',')}`);
       res.status(403).json({ error: 'Accès refusé' });
       return;
