@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { facilityScope } from '../services/facility-scope.js';
+import { requirePatientAccess } from '../middleware/patient-access.js';
 
 const router = Router();
 
@@ -169,7 +170,7 @@ router.get('/patients', authenticate, authorize('admin', 'reception'), async (_r
 });
 
 // Print patient label
-router.get('/etiquette/:patientId', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/etiquette/:patientId', authenticate, requirePatientAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const p = await prisma.patient.findUnique({
       where: { id: Number(req.params.patientId) },
@@ -197,7 +198,7 @@ ${p.groupeSanguin ? `<div class="info">Groupe: ${escapeHtml(String(p.groupeSangu
 });
 
 // Print patient card (CR-80 format: 85.6mm x 54mm)
-router.get('/carte/:patientId', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/carte/:patientId', authenticate, requirePatientAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const patientId = Number(req.params.patientId);
     const p = await prisma.patient.findUnique({ where: { id: patientId } });

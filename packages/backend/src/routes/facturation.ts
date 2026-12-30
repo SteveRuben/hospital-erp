@@ -5,6 +5,7 @@ import { validate, createTarifSchema, createFactureSchema, createPaiementSchema 
 import { Prisma, FactureStatut } from '@prisma/client';
 import { canTransition } from '../services/workflow.js';
 import { billPaiement } from '../services/billing.js';
+import { FINANCE_READ } from '../config/rbac.js';
 
 const router = Router();
 
@@ -83,7 +84,7 @@ router.delete('/tarifs/:id', authenticate, authorize('admin', 'comptable'), asyn
 });
 
 // === CAISSE — ALL PENDING PAYMENTS ===
-router.get('/caisse', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/caisse', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const examens = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT examens.id, 'examen' as entity_type, examens.type_examen as label,
@@ -138,7 +139,7 @@ router.get('/caisse', authenticate, async (req: AuthRequest, res: Response): Pro
 });
 
 // === FACTURES ===
-router.get('/factures', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/factures', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { patient_id, statut } = req.query;
     const filters: Prisma.Sql[] = [Prisma.sql`1=1`];
@@ -156,7 +157,7 @@ router.get('/factures', authenticate, async (req: AuthRequest, res: Response): P
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
-router.get('/factures/:id', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/factures/:id', authenticate, authorize(...FINANCE_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = Number(req.params.id);
     const factureRows = await prisma.$queryRaw<Array<Record<string, unknown>>>`

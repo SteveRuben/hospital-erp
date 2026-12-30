@@ -209,7 +209,7 @@ function App() {
                         <Route path="/orders" element={<RoleGuard roles={['admin','medecin','laborantin','super_admin','chef_pole']}><Orders /></RoleGuard>} />
                         <Route path="/pharmacie" element={<RoleGuard roles={['admin','medecin','pharmacien','super_admin','chef_pole']}><Pharmacie /></RoleGuard>} />
                         <Route path="/patient-merge" element={<RoleGuard roles={['admin']}><PatientMerge /></RoleGuard>} />
-                        <Route path="/rapports" element={<RoleGuard roles={['admin','comptable']}><Rapports /></RoleGuard>} />
+                        <Route path="/rapports" element={<RoleGuard roles={['admin','comptable','chef_pole','super_admin']}><Rapports /></RoleGuard>} />
                         <Route path="/chat" element={<Chat />} />
                         <Route path="/chat/:channelId" element={<Chat />} />
                         <Route path="/formulaires" element={<RoleGuard roles={['admin','medecin','super_admin','chef_pole']}><Formulaires /></RoleGuard>} />

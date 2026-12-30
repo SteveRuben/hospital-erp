@@ -1294,7 +1294,7 @@
   "perms.tab.permissions": "Permissions by role",
   "perms.tab.menu": "Menu layout",
   "perms.tab.resume": "Summary by role",
-  "perms.hint": "Click a cell to grant or remove access. Each change is saved immediately.",
+  "perms.hint": "Click a cell to show or hide a menu for that role; each change is saved immediately. These cells decide which menus are visible: the server also enforces its own limits per role (finances, reports, pharmacy stock, messages to patients, administration).",
   "perms.module": "Module",
   "perms.grant": "Give {{role}} access to {{module}}",
   "perms.revoke": "Remove {{role}} access to {{module}}",

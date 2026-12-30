@@ -1294,7 +1294,7 @@
   "perms.tab.permissions": "Permissões por função",
   "perms.tab.menu": "Organização do menu",
   "perms.tab.resume": "Resumo por função",
-  "perms.hint": "Clique numa célula para dar ou retirar o acesso. Cada alteração é guardada de imediato.",
+  "perms.hint": "Clique numa célula para mostrar ou ocultar um menu para essa função; cada alteração é guardada de imediato. Estas células decidem os menus visíveis: o servidor aplica ainda os seus próprios limites por função (finanças, relatórios, stock de farmácia, mensagens a doentes, administração).",
   "perms.module": "Módulo",
   "perms.grant": "Dar a {{role}} acesso a {{module}}",
   "perms.revoke": "Retirar a {{role}} o acesso a {{module}}",
