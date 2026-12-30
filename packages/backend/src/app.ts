@@ -210,8 +210,12 @@ app.use('/fhir', fhirRoutes);
 app.use('/api/formulaires', formulairesRoutes);
 app.use('/api/parcours', parcoursRoutes);
 
-// Serve uploaded files
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+// Only the establishment logo is public (login page, printouts). Imaging
+// files and lab attachments are patient data: they used to be served here
+// with no login, behind guessable names, and now go through
+// /api/imagerie/:id/contenu and /api/laboratoire/:id/fichiers/:fid/contenu,
+// which check that the user may see the patient.
+app.use('/uploads/branding', express.static(path.resolve(__dirname, '../uploads/branding')));
 
 // Health check for Railway's deploy healthcheck and external uptime
 // monitors. Public and unauthenticated, so it only reports coarse state:
@@ -252,6 +256,11 @@ app.use(express.static(frontendPath));
 
 // SPA fallback — all non-API, non-asset routes serve index.html
 app.get('*', (req, res) => {
+  // An unknown API route or patient file must not answer 200 with the app page.
+  if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
+    res.status(404).json({ error: 'Not found' });
+    return;
+  }
   if (req.path.startsWith('/assets/') || req.path.match(/\.(js|css|map|png|jpg|svg|ico|woff|woff2|ttf)$/)) {
     res.status(404).end();
     return;
