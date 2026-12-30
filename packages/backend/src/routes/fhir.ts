@@ -21,7 +21,8 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
-import { canAccessPatient, accessiblePatientIds } from '../services/access-control.js';
+import { canAccessPatient, patientAccessScope } from '../services/access-control.js';
+import { addPatientScope } from '../services/patient-scope.js';
 import { logAudit } from '../services/audit.js';
 import {
   patientToFhir, observationToFhir, vitalToFhirObservations, encounterToFhir,
@@ -75,8 +76,7 @@ router.get('/Patient', authenticate, asyncHandler(async (req: AuthRequest, res: 
     ];
   }
   // HIPAA minimum necessary: medecins only get their attributed patients.
-  const allowed = await accessiblePatientIds(req.user!);
-  if (allowed !== null) where.id = { in: allowed };
+  addPatientScope(where, await patientAccessScope(req.user!));
 
   const rows = await prisma.patient.findMany({ where, take: count, orderBy: { nom: 'asc' } });
   sendFhir(res, 200, bundle(rows.map(patientToFhir), baseUrlOf(req)));

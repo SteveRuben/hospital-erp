@@ -5,10 +5,10 @@ import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { getPaginationParams, paginatedResponse } from '../middleware/pagination.js';
 import { validate, createConsultationSchema } from '../middleware/validation.js';
 import { patientAccessScope, canAccessPatient } from '../services/access-control.js';
+import { scopeRelationWhere } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 import { logAudit } from '../services/audit.js';
 import { billConsultation } from '../services/billing.js';
-import { facilityScope, facilityWhere } from '../services/facility-scope.js';
 
 const router = Router();
 
@@ -16,7 +16,6 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
   try {
     const { patient_id, medecin_id, service_id, date_debut, date_fin } = req.query;
     const { page, limit, offset } = getPaginationParams(req);
-    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
 
     const where: Prisma.ConsultationWhereInput = {};
     if (patient_id) where.patientId = Number(patient_id);
@@ -27,18 +26,11 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
       if (date_debut) (where.dateConsultation as Prisma.DateTimeFilter).gte = new Date(String(date_debut));
       if (date_fin) (where.dateConsultation as Prisma.DateTimeFilter).lte = new Date(String(date_fin));
     }
-    // Facility scoping for super_admin
-    facilityWhere(scope, where as Record<string, unknown>);
     // HIPAA minimum-necessary: a medecin can only see consultations for
     // patients they're attributed to. Intersect with any caller-supplied
     // patient_id filter so a medecin asking about an unattributed patient
     // gets an empty list instead of nothing-blocked.
-    const patientScope = await patientAccessScope(req.user!);
-    if (patientScope.kind === 'restricted') {
-      where.patientId = where.patientId
-        ? (patientScope.ids.includes(where.patientId as number) ? where.patientId : -1)
-        : { in: patientScope.ids };
-    }
+    Object.assign(where, scopeRelationWhere(await patientAccessScope(req.user!), where.patientId as number | undefined));
 
     const [total, rows] = await Promise.all([
       prisma.consultation.count({ where }),

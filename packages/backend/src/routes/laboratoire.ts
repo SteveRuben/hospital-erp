@@ -8,6 +8,7 @@ import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { notifyMany } from '../services/notify.js';
 import { patientAccessScope, canAccessPatient } from '../services/access-control.js';
+import { scopeRelationWhere } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 import { validateUpload, EXAMEN_FICHIER_MIMES } from '../middleware/upload-validation.js';
 import { logAudit } from '../services/audit.js';
@@ -101,12 +102,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
       if (date_debut) (where.dateExamen as Prisma.DateTimeFilter).gte = new Date(String(date_debut));
       if (date_fin) (where.dateExamen as Prisma.DateTimeFilter).lte = new Date(String(date_fin));
     }
-    const scope = await patientAccessScope(req.user!);
-    if (scope.kind === 'restricted') {
-      where.patientId = where.patientId
-        ? (scope.ids.includes(where.patientId as number) ? where.patientId : -1)
-        : { in: scope.ids };
-    }
+    Object.assign(where, scopeRelationWhere(await patientAccessScope(req.user!), where.patientId as number | undefined));
     const rows = await prisma.examen.findMany({
       where,
       include: { patient: { select: { nom: true, prenom: true, telephone: true } } },
@@ -152,8 +148,7 @@ router.get('/stats', authenticate, async (req: AuthRequest, res: Response): Prom
     if (debut && fin) {
       where.dateExamen = { gte: new Date(String(debut)), lte: new Date(String(fin)) };
     }
-    const scope = await patientAccessScope(req.user!);
-    if (scope.kind === 'restricted') where.patientId = { in: scope.ids };
+    Object.assign(where, scopeRelationWhere(await patientAccessScope(req.user!)));
 
     const totalAgg = await prisma.examen.aggregate({
       where,

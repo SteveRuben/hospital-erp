@@ -15,6 +15,7 @@ import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 import { logAudit } from '../services/audit.js';
 import { patientAccessScope } from '../services/access-control.js';
+import { scopeRelationWhere } from '../services/patient-scope.js';
 
 const router = Router();
 
@@ -52,12 +53,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
     if (priorite) where.priorite = String(priorite);
 
     // HIPAA: restrict to accessible patients
-    const scope = await patientAccessScope(req.user!);
-    if (scope.kind === 'restricted') {
-      where.patientId = where.patientId
-        ? (scope.ids.includes(where.patientId as number) ? where.patientId : -1)
-        : { in: scope.ids };
-    }
+    Object.assign(where, scopeRelationWhere(await patientAccessScope(req.user!), where.patientId as number | undefined));
 
     const pg = Math.max(1, Number(page));
     const lim = Math.min(200, Math.max(1, Number(limit)));
@@ -121,9 +117,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
  */
 router.get('/stats', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const scope = await patientAccessScope(req.user!);
-    const where: Prisma.ParcoursPatientWhereInput = {};
-    if (scope.kind === 'restricted') where.patientId = { in: scope.ids };
+    const where: Prisma.ParcoursPatientWhereInput = scopeRelationWhere(await patientAccessScope(req.user!));
 
     const groups = await prisma.parcoursPatient.groupBy({
       by: ['statut'],

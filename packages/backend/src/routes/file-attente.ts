@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { validate, createFileAttenteSchema } from '../middleware/validation.js';
 import { Prisma, FileAttenteStatut } from '@prisma/client';
 import { patientAccessScope } from '../services/access-control.js';
+import { scopePatientSql } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 
 const router = Router();
@@ -24,9 +25,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
       ? Prisma.sql`AND f.statut = ${String(statut)}::"FileAttenteStatut"`
       : Prisma.empty;
     const scope = await patientAccessScope(req.user!);
-    const patientFilter = scope.kind === 'restricted'
-      ? (scope.ids.length === 0 ? Prisma.sql`AND FALSE` : Prisma.sql`AND f.patient_id IN (${Prisma.join(scope.ids)})`)
-      : Prisma.empty;
+    const patientFilter = scopePatientSql(scope, Prisma.sql`f.patient_id`);
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       SELECT f.*,
              p.nom as patient_nom, p.prenom as patient_prenom, p.sexe, p.telephone as patient_telephone,
