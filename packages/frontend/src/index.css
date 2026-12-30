@@ -903,3 +903,43 @@ body {
 .imaging-viewer-media { display: block; max-width: 92vw; max-height: 80vh; min-width: 280px; min-height: 200px; object-fit: contain; background: var(--cds-ui-03); }
 .imaging-viewer-close { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; background: var(--cds-ui-background); }
 .imaging-viewer-caption { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3); font-size: var(--text-sm); }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-4); }
+.ward-counts { display: flex; gap: var(--space-4); margin-top: var(--space-2); }
+.ward-counts strong { font-size: 1.25rem; }
+.option-box { padding: var(--space-3); background: var(--cds-ui-01); border-radius: var(--radius-sm); }
+.option-sub { margin-top: var(--space-1); padding-left: var(--space-5); font-size: var(--text-xs); }
+.form-actions-ruled { display: flex; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--cds-ui-03); flex-wrap: wrap; }
+.filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.filter-select { width: auto; min-width: 150px; max-width: 100%; }
+/* List on the left, detail on the right; stacked on phones. */
+.master-detail { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: var(--space-5); }
+@media (max-width: 768px) { .master-detail { grid-template-columns: minmax(0, 1fr); } }
+.master-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.master-item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); padding: var(--space-4); text-align: left; font: inherit; color: inherit; cursor: pointer; border-left: 3px solid transparent; width: 100%; }
+.master-item:focus-visible { outline: 2px solid var(--cds-interactive); outline-offset: 2px; }
+.master-item-active { border-left-color: var(--cds-interactive); }
+.master-item-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; font-size: var(--text-sm); }
+.field-wide { max-width: 520px; }
+.form-actions-start { justify-content: flex-start; }
+.filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); align-items: end; }
+.pager { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); font-size: var(--text-sm); }
+/* Doctor agenda */
+.agenda-day { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-2) 0; border-bottom: 1px solid var(--cds-ui-03); }
+.agenda-day-name { width: 96px; flex: 0 0 auto; font-weight: 600; font-size: var(--text-sm); padding-top: var(--space-2); }
+.agenda-day-slots { flex: 1; min-width: 0; }
+.agenda-slot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-1); }
+.time-input { width: 120px; }
+.form-input[aria-invalid="true"] { outline: 2px solid var(--cds-support-error); outline-offset: -2px; }
+@media (max-width: 768px) { .agenda-day { flex-direction: column; gap: var(--space-1); } .agenda-day-name { padding-top: 0; } }
+/* Patient merge: two patients side by side, stacked on phones. */
+.merge-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-4); align-items: center; }
+.merge-side-end { text-align: right; }
+.merge-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.merge-actions > .bi { font-size: 1.25rem; }
+@media (max-width: 768px) {
+  .merge-row { grid-template-columns: minmax(0, 1fr); }
+  .merge-side-end { text-align: left; }
+  .merge-actions { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
+}
+.input-with-action { display: flex; align-items: center; gap: var(--space-2); }
+.input-with-action .form-input { flex: 1; min-width: 0; }

@@ -38,6 +38,8 @@ router.get('/patient/:patientId', authenticate, async (req: AuthRequest, res: Re
     });
     const mapped = rows.map(o => ({
       ...o,
+      // The page reads snake_case; the Type column was always blank.
+      type_order: o.typeOrder,
       concept_nom: o.concept?.nom ?? null,
       concept_code: o.concept?.code ?? null,
       orderer_nom: o.orderer?.nom ?? null,
@@ -51,8 +53,11 @@ router.get('/patient/:patientId', authenticate, async (req: AuthRequest, res: Re
 router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { type_order, statut = 'actif', page = '1', limit = '20' } = req.query;
-    const statutVal: OrderStatut = isValidOrderStatut(String(statut)) ? (String(statut) as OrderStatut) : OrderStatut.actif;
-    const where: Prisma.OrderWhereInput = { statut: statutVal };
+    // 'tous' = every status (the "All statuses" filter); otherwise default to active.
+    const where: Prisma.OrderWhereInput = {};
+    if (String(statut) !== 'tous') {
+      where.statut = isValidOrderStatut(String(statut)) ? (String(statut) as OrderStatut) : OrderStatut.actif;
+    }
     if (type_order) where.typeOrder = String(type_order);
     const scope = await patientAccessScope(req.user!);
     if (scope.kind === 'restricted') where.patientId = { in: scope.ids };
@@ -77,6 +82,8 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
 
     const mapped = rows.map(o => ({
       ...o,
+      // The page reads snake_case; the Type column was always blank.
+      type_order: o.typeOrder,
       concept_nom: o.concept?.nom ?? null,
       concept_code: o.concept?.code ?? null,
       orderer_nom: o.orderer?.nom ?? null,

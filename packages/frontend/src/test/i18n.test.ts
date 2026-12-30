@@ -31,6 +31,21 @@ export const TRANSLATED_FILES = [
   'pages/RendezVous.tsx',
   'pages/RendezVousForm.tsx',
   'components/PatientTypeahead.tsx', 'pages/Laboratoire.tsx', 'pages/ExamenForm.tsx', 'components/ExamenFichiers.tsx', 'pages/Facturation.tsx', 'pages/FactureForm.tsx', 'pages/Finances.tsx', 'pages/Pharmacie.tsx',
+  'pages/Garde.tsx',
+  'pages/Imagerie.tsx',
+  'pages/Lits.tsx',
+  'pages/AdmissionForm.tsx',
+  'pages/Visites.tsx',
+  'pages/Orders.tsx',
+  'pages/Programmes.tsx',
+  'pages/Medecins.tsx',
+  'pages/MedecinForm.tsx',
+  'pages/AgendaMedecin.tsx',
+  'pages/ListesPatients.tsx',
+  'pages/Recherche.tsx',
+  'pages/PatientMerge.tsx',
+  'pages/PharmacieMedicamentForm.tsx',
+  'pages/TarifForm.tsx',
 ];
 
 describe('i18n dictionaries', () => {
