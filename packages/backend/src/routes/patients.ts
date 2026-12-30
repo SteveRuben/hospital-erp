@@ -4,10 +4,11 @@ import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { auditCreate, auditUpdate, auditDelete } from '../services/audit.js';
 import { generatePatientReferenceId } from '../services/reference.js';
-import { canAccessPatient, accessiblePatientIds } from '../services/access-control.js';
+import { canAccessPatient, patientAccessScope } from '../services/access-control.js';
+import { addPatientScope, scopePatientWhere, siteScope } from '../services/patient-scope.js';
 import { validate, createPatientSchema } from '../middleware/validation.js';
 import { encryptFields, decryptFields, PATIENT_ENCRYPTED_FIELDS } from '../services/encryption.js';
-import { facilityScope, facilityWhere } from '../services/facility-scope.js';
+import { facilityScope } from '../services/facility-scope.js';
 import { ParcoursStatut } from '@prisma/client';
 
 // OWASP A02: encrypt sensitive PHI at rest. Encryption is a passthrough when
@@ -43,11 +44,8 @@ const router = Router();
 router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { search, archived = 'false', page = '1', limit = '20' } = req.query;
-    const scope = facilityScope(req.user!, req.headers['x-facility-id']);
     const where: Prisma.PatientWhereInput = { archived: archived === 'true' };
 
-    // Facility-scoped access for super_admin
-    facilityWhere(scope, where as Record<string, unknown>);
 
     if (search) {
       const s = String(search);
@@ -62,8 +60,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
     }
 
     // HIPAA minimum necessary: medecins only see patients they're attributed to.
-    const allowedIds = await accessiblePatientIds(req.user!);
-    if (allowedIds !== null) where.id = { in: allowedIds };
+    addPatientScope(where, await patientAccessScope(req.user!));
 
     const pg = Math.max(1, Number(page));
     const lim = Math.min(100, Math.max(1, Number(limit)));
@@ -103,8 +100,7 @@ router.get('/search/quick', authenticate, async (req: AuthRequest, res: Response
     if (Number.isInteger(idNum) && idNum > 0) or.push({ id: idNum });
     const where: Prisma.PatientWhereInput = { archived: false, OR: or };
     // HIPAA minimum necessary: medecins only see patients they're attributed to.
-    const allowedIds = await accessiblePatientIds(req.user!);
-    if (allowedIds !== null) where.id = { in: allowedIds };
+    addPatientScope(where, await patientAccessScope(req.user!));
     const rows = await prisma.patient.findMany({
       where,
       // referenceId is exposed so the typeahead can show "PAT-2605-MJ-0042"
@@ -137,8 +133,9 @@ router.get('/search/ordering', authenticate, async (req: AuthRequest, res: Respo
       { referenceId: { contains: s, mode: 'insensitive' } },
     ];
     if (Number.isInteger(idNum) && idNum > 0) or.push({ id: idNum });
+    // Site limit still applies: a lookup for ordering never crosses sites.
     const rows = await prisma.patient.findMany({
-      where: { archived: false, OR: or },
+      where: { archived: false, OR: or, ...scopePatientWhere(siteScope(req.user!)) },
       select: { id: true, nom: true, prenom: true, sexe: true, telephone: true, ville: true, dateNaissance: true, referenceId: true },
       orderBy: { nom: 'asc' },
       take: 10,
@@ -210,8 +207,7 @@ router.get('/search/advanced', authenticate, async (req: AuthRequest, res: Respo
     if (ands.length) where.AND = ands;
 
     // HIPAA minimum necessary: medecins only see patients they're attributed to.
-    const allowedIds = await accessiblePatientIds(req.user!);
-    if (allowedIds !== null) where.id = { in: allowedIds };
+    addPatientScope(where, await patientAccessScope(req.user!));
 
     const pg = Math.max(1, Number(page));
     const lim = Math.min(100, Math.max(1, Number(limit)));

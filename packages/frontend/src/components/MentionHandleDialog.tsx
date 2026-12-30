@@ -38,10 +38,7 @@ export default function MentionHandleDialog({ onClose }: Props) {
     setSaving(true);
     try {
       const { data } = await setMyMentionHandle(v.length === 0 ? null : v);
-      if (user) {
-        const token = localStorage.getItem('token') || '';
-        login({ ...user, mention_handle: data.mention_handle }, token);
-      }
+      if (user) login({ ...user, mention_handle: data.mention_handle });
       showSnackbar(data.mention_handle ? t('handle.set', { handle: data.mention_handle }) : t('handle.cleared'), 'success');
       onClose();
     } catch (err: unknown) {

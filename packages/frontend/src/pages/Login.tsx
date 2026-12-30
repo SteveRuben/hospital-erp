@@ -24,7 +24,7 @@ export default function Login() {
     setLoading(true);
     try {
       const { data } = await loginApi({ username, password });
-      login(data.user, data.token);
+      login(data.user);
       if (data.user.must_change_password) {
         navigate('/change-password');
       } else {

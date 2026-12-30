@@ -5,6 +5,7 @@ import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { generateReference } from '../services/reference.js';
 import { validate, createOrderSchema } from '../middleware/validation.js';
 import { patientAccessScope, canAccessPatient } from '../services/access-control.js';
+import { scopeRelationWhere } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 
 const router = Router();
@@ -59,8 +60,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
       where.statut = isValidOrderStatut(String(statut)) ? (String(statut) as OrderStatut) : OrderStatut.actif;
     }
     if (type_order) where.typeOrder = String(type_order);
-    const scope = await patientAccessScope(req.user!);
-    if (scope.kind === 'restricted') where.patientId = { in: scope.ids };
+    Object.assign(where, scopeRelationWhere(await patientAccessScope(req.user!)));
 
     const pg = Math.max(1, Number(page));
     const lim = Math.min(100, Math.max(1, Number(limit)));

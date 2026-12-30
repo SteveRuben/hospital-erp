@@ -39,8 +39,7 @@ export default function Profil() {
     setSaving(true);
     try {
       const { data } = await updateMe(draft);
-      const token = localStorage.getItem('token') || '';
-      login({ ...user, ...data }, token);
+      login({ ...user, ...data });
       showSnackbar(t('profile.saved'), 'success');
     } catch (err: unknown) {
       showSnackbar((err as { response?: { data?: { error?: string } } })?.response?.data?.error || t('common.save_error'), 'error');

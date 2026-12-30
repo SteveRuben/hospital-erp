@@ -58,9 +58,9 @@ export default function Chat() {
 
   // Socket.IO setup. Single connection for the page.
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-    const socket = io({ auth: { token }, path: '/socket.io', transports: ['websocket', 'polling'] });
+    if (!localStorage.getItem('user')) return;
+    // Authenticated by the httpOnly session cookie.
+    const socket = io({ path: '/socket.io', transports: ['websocket', 'polling'], withCredentials: true });
     socketRef.current = socket;
     // Rooms do not survive a reconnection: join the open channel again.
     socket.on('connect', () => { if (activeIdRef.current) socket.emit('chat:subscribe', activeIdRef.current); });

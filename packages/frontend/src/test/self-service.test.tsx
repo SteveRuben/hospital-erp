@@ -29,7 +29,7 @@ const renderWith = (ui: React.ReactNode, login = vi.fn(), u: object = user) => r
 );
 const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-beforeEach(() => { post.mockReset(); localStorage.setItem('token', 'old-token'); });
+beforeEach(() => { post.mockReset(); });
 
 describe('change password', () => {
   it('keeps the button off until the special-character rule is met', () => {
@@ -43,8 +43,8 @@ describe('change password', () => {
     expect(screen.getByTestId('change-password-submit')).not.toBeDisabled();
   });
 
-  it('switches to the fresh token the server returns', async () => {
-    post.mockResolvedValue({ data: { message: 'ok', token: 'fresh-token' } });
+  it('clears the forced-change flag; the server renews the session cookie itself', async () => {
+    post.mockResolvedValue({ data: { message: 'ok' } });
     const login = vi.fn();
     renderWith(<ChangePassword />, login);
     fill(/actuel|current/i, 'Ancien1!');
@@ -52,7 +52,8 @@ describe('change password', () => {
     fill(/confirm/i, 'Abcdefg1!');
     fireEvent.click(screen.getByTestId('change-password-submit'));
     await waitFor(() => expect(login).toHaveBeenCalled());
-    expect(login.mock.calls[0][1]).toBe('fresh-token');
+    expect(login.mock.calls[0]).toHaveLength(1);
+    expect(localStorage.getItem('token')).toBeNull();
     expect(login.mock.calls[0][0]).toMatchObject({ must_change_password: false });
   });
 });

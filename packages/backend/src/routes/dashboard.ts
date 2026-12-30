@@ -3,6 +3,7 @@ import { prisma } from '../config/db.js';
 import { authenticate, AuthRequest } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { patientAccessScope } from '../services/access-control.js';
+import { scopeRelationWhere, scopePatientWhere, siteScope } from '../services/patient-scope.js';
 import { facilityScope, facilityWhere } from '../services/facility-scope.js';
 
 const router = Router();
@@ -34,6 +35,8 @@ router.get('/garde', authenticate, asyncHandler(async (req: AuthRequest, res) =>
   const scope = await patientAccessScope(user);
   const patientIds = scope.kind === 'restricted' ? scope.ids : null;
   const hasScope = patientIds === null || patientIds.length > 0;
+  // Patient id list and site limit, for the patientId-keyed tables below.
+  const inScope = scopeRelationWhere(scope);
 
   // 1. Active attributions for this medecin (titulaire + suppléant).
   //    Chef-de-service patients flow through the scope above.
@@ -49,7 +52,7 @@ router.get('/garde', authenticate, asyncHandler(async (req: AuthRequest, res) =>
   const attributionPatientIds = Array.from(new Set(mesAttributions.map(a => a.patientId).filter((v): v is number => v != null)));
   const attributionPatients = attributionPatientIds.length
     ? await prisma.patient.findMany({
-        where: { id: { in: attributionPatientIds } },
+        where: { id: { in: attributionPatientIds }, ...scopePatientWhere(siteScope(user)) },
         select: { id: true, nom: true, prenom: true, referenceId: true, telephone: true },
         orderBy: { nom: 'asc' },
       })
@@ -61,7 +64,7 @@ router.get('/garde', authenticate, asyncHandler(async (req: AuthRequest, res) =>
         where: {
           statut: { in: ['valide', 'transmis'] },
           dateExamen: { gte: since },
-          ...(patientIds ? { patientId: { in: patientIds } } : {}),
+          ...inScope,
         },
         include: { patient: { select: { id: true, nom: true, prenom: true } } },
         orderBy: { dateExamen: 'desc' },
@@ -74,7 +77,7 @@ router.get('/garde', authenticate, asyncHandler(async (req: AuthRequest, res) =>
     ? await prisma.alerte.findMany({
         where: {
           active: true,
-          ...(patientIds ? { patientId: { in: patientIds } } : {}),
+          ...inScope,
         },
         include: { patient: { select: { id: true, nom: true, prenom: true } } },
         orderBy: { createdAt: 'desc' },
@@ -105,7 +108,7 @@ router.get('/garde', authenticate, asyncHandler(async (req: AuthRequest, res) =>
         where: {
           priorite: 'urgent',
           statut: { in: ['demande', 'a_payer', 'prelevement', 'analyse'] },
-          ...(patientIds ? { patientId: { in: patientIds } } : {}),
+          ...inScope,
         },
         include: { patient: { select: { id: true, nom: true, prenom: true } } },
         orderBy: [{ priorite: 'asc' }, { dateExamen: 'desc' }],

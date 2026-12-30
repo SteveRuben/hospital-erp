@@ -4,11 +4,11 @@ import { enqueue as enqueueOffline } from '../lib/offlineQueue';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
-const api = axios.create({ baseURL: API_URL, headers: { 'Content-Type': 'application/json' } });
+// The session is an httpOnly cookie. X-Requested-With is required by the
+// server on every cookie-authenticated write (CSRF defence).
+const api = axios.create({ baseURL: API_URL, withCredentials: true, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
   const facilityId = localStorage.getItem('facility_id');
   if (facilityId) config.headers['X-Facility-Id'] = facilityId;
   return config;
@@ -58,7 +58,6 @@ api.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
-      localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/login?expired=1';
     }
@@ -85,13 +84,12 @@ api.interceptors.response.use(
  *  - `filename` provided  → trigger a Save-As download (CSV exports)
  */
 async function authedDownload(path: string, filename?: string): Promise<void> {
-  const token = localStorage.getItem('token');
   const res = await fetch(`${API_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    credentials: 'same-origin',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' },
   });
   if (!res.ok) {
     if (res.status === 401) {
-      localStorage.removeItem('token');
       localStorage.removeItem('user');
       window.location.href = '/login?expired=1';
       return;

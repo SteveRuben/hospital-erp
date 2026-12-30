@@ -74,7 +74,7 @@ export default function OnboardingWizard({ onClose }: Props) {
     try {
       const { data } = await dismissOnboarding();
       if (user) {
-        login({ ...user, onboarding_dismissed_at: data.onboarding_dismissed_at }, localStorage.getItem('token') || '');
+        login({ ...user, onboarding_dismissed_at: data.onboarding_dismissed_at });
       }
       onClose();
     } catch {

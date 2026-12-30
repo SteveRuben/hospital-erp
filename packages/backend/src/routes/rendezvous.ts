@@ -4,6 +4,7 @@ import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { validate, createRendezVousSchema } from '../middleware/validation.js';
 import { Prisma, RendezVousStatut, Priorite } from '@prisma/client';
 import { patientAccessScope, canAccessPatient } from '../services/access-control.js';
+import { scopePatientSql } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 import { checkMedecinAvailability } from '../services/medecin-availability.js';
 
@@ -44,15 +45,8 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
     if (statut && isValidRdvStatut(String(statut))) {
       filters.push(Prisma.sql`r.statut = ${String(statut)}::"RendezVousStatut"`);
     }
-    const scope = await patientAccessScope(req.user!);
-    if (scope.kind === 'restricted') {
-      filters.push(
-        scope.ids.length === 0
-          ? Prisma.sql`FALSE`
-          : Prisma.sql`r.patient_id IN (${Prisma.join(scope.ids)})`,
-      );
-    }
-    const whereClause = filters.length ? Prisma.sql`WHERE ${Prisma.join(filters, ' AND ')}` : Prisma.empty;
+    const patientFilter = scopePatientSql(await patientAccessScope(req.user!), Prisma.sql`r.patient_id`);
+    const whereClause = Prisma.sql`WHERE TRUE ${filters.length ? Prisma.sql`AND ${Prisma.join(filters, ' AND ')}` : Prisma.empty} ${patientFilter}`;
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       ${baseSelect}
       ${whereClause}
@@ -68,9 +62,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
 router.get('/today', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const scope = await patientAccessScope(req.user!);
-    const patientFilter = scope.kind === 'restricted'
-      ? (scope.ids.length === 0 ? Prisma.sql`AND FALSE` : Prisma.sql`AND r.patient_id IN (${Prisma.join(scope.ids)})`)
-      : Prisma.empty;
+    const patientFilter = scopePatientSql(scope, Prisma.sql`r.patient_id`);
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       ${baseSelect}
       WHERE DATE(r.date_rdv) = CURRENT_DATE

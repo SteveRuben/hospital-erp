@@ -70,7 +70,7 @@ export default function () {
   group('login', () => {
     const r = http.post(`${BASE_URL}/api/auth/login`,
       JSON.stringify({ username: USERNAME, password: PASSWORD }),
-      { headers: { 'Content-Type': 'application/json' } },
+      { headers: { 'Content-Type': 'application/json', 'X-Auth-Mode': 'bearer' } },
     );
     loginTrend.add(r.timings.duration);
     const ok = check(r, { 'login 200': res => res.status === 200 });

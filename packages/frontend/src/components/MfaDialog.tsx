@@ -30,7 +30,7 @@ export default function MfaDialog({ onClose }: Props) {
   }, [enabled]);
 
   const markUser = (mfa_enabled: boolean) => {
-    if (user) login({ ...user, mfa_enabled }, localStorage.getItem('token') || '');
+    if (user) login({ ...user, mfa_enabled });
   };
 
   const submit = async (e: React.FormEvent) => {

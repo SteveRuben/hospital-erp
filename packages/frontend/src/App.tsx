@@ -10,6 +10,7 @@ import { ConfirmProvider } from './components/ConfirmDialog';
 import { SnackbarProvider } from './components/Snackbar';
 import { BrandingProvider } from './components/BrandingProvider';
 import { lazyWithReload as lazy } from './lib/lazyWithReload';
+import { adoptLegacyToken } from './lib/legacySession';
 
 // Lazy load all pages for code splitting. The `lazy` import above is the
 // reload-aware wrapper — a chunk-load failure after a Railway deploy triggers
@@ -78,12 +79,13 @@ const PageLoader = () => <div className="loading"><div className="spinner"></div
 
 interface AuthContextType {
   user: User | null;
-  login: (user: User, token: string) => void;
+  /** Records the signed-in user. The session itself is an httpOnly cookie set by the server. */
+  login: (user: User) => void;
   logout: () => void;
   loading: boolean;
   impersonating: boolean;
   originalAdminId: number | null;
-  startImpersonate: (user: User, token: string, adminId: number) => void;
+  startImpersonate: (user: User, adminId: number) => void;
   stopImpersonate: () => void;
 }
 
@@ -132,21 +134,30 @@ function App() {
   const [impersonating, setImpersonating] = useState(false);
   const [originalAdminId, setOriginalAdminId] = useState<number | null>(null);
 
+  // The session is an httpOnly cookie the page cannot read. 'user' in
+  // storage only says who signed in, for display; the server decides.
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    const token = localStorage.getItem('token');
-    const adminId = localStorage.getItem('impersonating_admin_id');
-    if (storedUser && token) setUser(JSON.parse(storedUser));
-    if (adminId) { setImpersonating(true); setOriginalAdminId(Number(adminId)); }
-    setLoading(false);
+    (async () => {
+      await adoptLegacyToken();
+      const storedUser = localStorage.getItem('user');
+      const adminId = localStorage.getItem('impersonating_admin_id');
+      if (storedUser) setUser(JSON.parse(storedUser));
+      if (adminId) { setImpersonating(true); setOriginalAdminId(Number(adminId)); }
+      setLoading(false);
+    })();
   }, []);
 
-  const login = (userData: User, token: string) => { localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(userData)); setUser(userData); };
-  const logout = useCallback(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); localStorage.removeItem('impersonating_admin_id'); setUser(null); setImpersonating(false); setOriginalAdminId(null); }, []);
-  const startImpersonate = (userData: User, token: string, adminId: number) => { localStorage.setItem('token', token); localStorage.setItem('user', JSON.stringify(userData)); localStorage.setItem('impersonating_admin_id', String(adminId)); setUser(userData); setImpersonating(true); setOriginalAdminId(adminId); };
+  const login = (userData: User) => { localStorage.setItem('user', JSON.stringify(userData)); setUser(userData); };
+  const logout = useCallback(() => {
+    // Only the server can remove the httpOnly cookie (and revoke the token).
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } }).catch(() => {});
+    localStorage.removeItem('user'); localStorage.removeItem('impersonating_admin_id');
+    setUser(null); setImpersonating(false); setOriginalAdminId(null);
+  }, []);
+  const startImpersonate = (userData: User, adminId: number) => { localStorage.setItem('user', JSON.stringify(userData)); localStorage.setItem('impersonating_admin_id', String(adminId)); setUser(userData); setImpersonating(true); setOriginalAdminId(adminId); };
   const stopImpersonateFn = useCallback(async () => {
     if (!originalAdminId) return;
-    try { const { stopImpersonate: stopApi } = await import('./services/api'); const { data } = await stopApi(originalAdminId); localStorage.setItem('token', data.token); localStorage.setItem('user', JSON.stringify(data.user)); localStorage.removeItem('impersonating_admin_id'); setUser(data.user); setImpersonating(false); setOriginalAdminId(null); } catch (err) { console.error(err); }
+    try { const { stopImpersonate: stopApi } = await import('./services/api'); const { data } = await stopApi(originalAdminId); localStorage.setItem('user', JSON.stringify(data.user)); localStorage.removeItem('impersonating_admin_id'); setUser(data.user); setImpersonating(false); setOriginalAdminId(null); } catch (err) { console.error(err); }
   }, [originalAdminId]);
 
   return (

@@ -137,6 +137,30 @@ describe('GET /api/patients', () => {
     expect(res.status).toBe(200);
     expect(res.body.limit).toBe(100);
   });
+
+  // Regression: the site filter was built and then thrown away, so staff of
+  // one site listed every site's patients.
+  it('staff tied to a site only list that site and unassigned patients', async () => {
+    mockPatientCount.mockResolvedValueOnce(0);
+    mockPatientFindMany.mockResolvedValueOnce([]);
+    const token = jwt.sign(
+      { id: 4, username: 'reception1', role: 'reception', facilityId: 2 },
+      JWT_SECRET,
+      { algorithm: 'HS256', expiresIn: '8h', issuer: 'hospital-erp', audience: 'hospital-erp-frontend' },
+    );
+    const res = await request(app).get('/api/patients').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    const where = (mockPatientFindMany.mock.calls[0][0] as { where: { AND: unknown[] } }).where;
+    expect(where.AND).toContainEqual({ OR: [{ facilityId: 2 }, { facilityId: null }] });
+  });
+
+  it('staff without a site are not site-limited', async () => {
+    mockPatientCount.mockResolvedValueOnce(0);
+    mockPatientFindMany.mockResolvedValueOnce([]);
+    await request(app).get('/api/patients').set('Authorization', `Bearer ${adminToken()}`);
+    const where = (mockPatientFindMany.mock.calls[0][0] as { where: { AND?: unknown[] } }).where;
+    expect(where.AND).toBeUndefined();
+  });
 });
 
 describe('POST /api/patients', () => {

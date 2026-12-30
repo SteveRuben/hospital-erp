@@ -150,7 +150,8 @@ describe('POST /api/auth/login', () => {
     });
     mockArgonVerify.mockResolvedValueOnce(true);
 
-    const res = await request(app).post('/api/auth/login').send({ username: 'admin', password: 'correct' });
+    // An API client asks for the token; the browser app only gets the cookie.
+    const res = await request(app).post('/api/auth/login').set('X-Auth-Mode', 'bearer').send({ username: 'admin', password: 'correct' });
     expect(res.status).toBe(200);
     expect(typeof res.body.token).toBe('string');
     expect(res.body.token.split('.').length).toBe(3); // JWT header.payload.signature

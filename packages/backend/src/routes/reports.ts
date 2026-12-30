@@ -1,17 +1,39 @@
 import { Router, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
+import { Prisma } from '@prisma/client';
 import { REPORTS_READ } from '../config/rbac.js';
+import { facilityScope } from '../services/facility-scope.js';
+import { patientAccessScope } from '../services/access-control.js';
+import { scopePatientSql } from '../services/patient-scope.js';
 
 const router = Router();
 
+/**
+ * Every report is limited the same way as the pages behind it:
+ * - money (recettes, dépenses): to the caller's site, as on /api/finances;
+ * - clinical activity: to the patients the caller may see (site, and the
+ *   pôle for a chef_pole), as on the patient and consultation lists.
+ */
+const moneySite = (req: AuthRequest, column: string): Prisma.Sql => {
+  const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+  return scope.kind === 'restricted' ? Prisma.sql`AND ${Prisma.raw(column)} = ${scope.facilityId}` : Prisma.empty;
+};
+// Doctors of the caller's site, plus doctors not tied to a site.
+const doctorsOfSite = (req: AuthRequest): Prisma.Sql => {
+  const scope = facilityScope(req.user!, req.headers['x-facility-id']);
+  return scope.kind === 'restricted' ? Prisma.sql`AND (m.facility_id = ${scope.facilityId} OR m.facility_id IS NULL)` : Prisma.empty;
+};
+const patientsOf = async (req: AuthRequest, column: string): Promise<Prisma.Sql> =>
+  scopePatientSql(await patientAccessScope(req.user!), Prisma.raw(column));
+
 // Patients par période
-router.get('/patients-periode', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/patients-periode', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: bigint }>>`
       SELECT TO_CHAR(created_at, 'YYYY-MM') as mois, COUNT(*)::bigint as total
       FROM patients
-      WHERE archived = FALSE
+      WHERE archived = FALSE ${await patientsOf(req, 'id')}
       GROUP BY TO_CHAR(created_at, 'YYYY-MM')
       ORDER BY mois DESC
       LIMIT 12
@@ -21,14 +43,14 @@ router.get('/patients-periode', authenticate, authorize(...REPORTS_READ), async 
 });
 
 // Consultations par médecin
-router.get('/consultations-medecin', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/consultations-medecin', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     // P0-6 Phase 2: medecins live in users now.
     const rows = await prisma.$queryRaw<Array<{ nom: string | null; prenom: string | null; specialite: string | null; total: bigint }>>`
       SELECT m.nom, m.prenom, m.specialite, COUNT(c.id)::bigint as total
       FROM users m
-      LEFT JOIN consultations c ON c.medecin_id = m.id
-      WHERE m.role = 'medecin'
+      LEFT JOIN consultations c ON c.medecin_id = m.id ${await patientsOf(req, 'c.patient_id')}
+      WHERE m.role = 'medecin' ${doctorsOfSite(req)}
       GROUP BY m.id, m.nom, m.prenom, m.specialite
       ORDER BY total DESC
     `;
@@ -37,12 +59,12 @@ router.get('/consultations-medecin', authenticate, authorize(...REPORTS_READ), a
 });
 
 // Recettes par service
-router.get('/recettes-service', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/recettes-service', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ nom: string; total: string | number }>>`
       SELECT s.nom, COALESCE(SUM(r.montant), 0) as total
       FROM services s
-      LEFT JOIN recettes r ON r.service_id = s.id
+      LEFT JOIN recettes r ON r.service_id = s.id ${moneySite(req, 'r.facility_id')}
       GROUP BY s.id, s.nom
       ORDER BY total DESC
     `;
@@ -51,12 +73,12 @@ router.get('/recettes-service', authenticate, authorize(...REPORTS_READ), async 
 });
 
 // Recettes mensuelles (12 derniers mois)
-router.get('/recettes-mensuelles', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/recettes-mensuelles', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: string | number }>>`
       SELECT TO_CHAR(date_recette, 'YYYY-MM') as mois, SUM(montant) as total
       FROM recettes
-      WHERE date_recette >= CURRENT_DATE - INTERVAL '12 months'
+      WHERE date_recette >= CURRENT_DATE - INTERVAL '12 months' ${moneySite(req, 'facility_id')}
       GROUP BY TO_CHAR(date_recette, 'YYYY-MM')
       ORDER BY mois
     `;
@@ -65,12 +87,12 @@ router.get('/recettes-mensuelles', authenticate, authorize(...REPORTS_READ), asy
 });
 
 // Dépenses mensuelles
-router.get('/depenses-mensuelles', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/depenses-mensuelles', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: string | number }>>`
       SELECT TO_CHAR(date_depense, 'YYYY-MM') as mois, SUM(montant) as total
       FROM depenses
-      WHERE date_depense >= CURRENT_DATE - INTERVAL '12 months'
+      WHERE date_depense >= CURRENT_DATE - INTERVAL '12 months' ${moneySite(req, 'facility_id')}
       GROUP BY TO_CHAR(date_depense, 'YYYY-MM')
       ORDER BY mois
     `;
@@ -79,12 +101,12 @@ router.get('/depenses-mensuelles', authenticate, authorize(...REPORTS_READ), asy
 });
 
 // Top diagnostics
-router.get('/top-diagnostics', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/top-diagnostics', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ diagnostic: string; total: bigint }>>`
       SELECT diagnostic, COUNT(*)::bigint as total
       FROM consultations
-      WHERE diagnostic IS NOT NULL AND diagnostic != ''
+      WHERE diagnostic IS NOT NULL AND diagnostic != '' ${await patientsOf(req, 'patient_id')}
       GROUP BY diagnostic
       ORDER BY total DESC
       LIMIT 10
@@ -94,7 +116,7 @@ router.get('/top-diagnostics', authenticate, authorize(...REPORTS_READ), async (
 });
 
 // Occupation des lits
-router.get('/occupation-lits', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/occupation-lits', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ pavillon: string; total_lits: bigint; occupes: bigint; disponibles: bigint }>>`
       SELECT p.nom as pavillon,
@@ -115,11 +137,12 @@ router.get('/occupation-lits', authenticate, authorize(...REPORTS_READ), async (
 });
 
 // Activité labo
-router.get('/activite-labo', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/activite-labo', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ type_examen: string; total: bigint; revenus: string | number }>>`
       SELECT type_examen, COUNT(*)::bigint as total, COALESCE(SUM(montant), 0) as revenus
       FROM examens
+      WHERE TRUE ${await patientsOf(req, 'patient_id')}
       GROUP BY type_examen
       ORDER BY total DESC
     `;
@@ -157,6 +180,7 @@ router.get('/labo-par-periode', authenticate, authorize(...REPORTS_READ), async 
 
     // Build the WHERE clause via parameterised raw SQL — Prisma's $queryRaw
     // safely interpolates these template parts.
+    const patients = await patientsOf(req, 'patient_id');
     const rows = typeFilter !== null
       ? await prisma.$queryRaw<Array<{ period: string; type_examen: string; nb: bigint; revenus: number | string }>>`
           SELECT TO_CHAR(DATE_TRUNC(${granularity}, date_examen), ${dateFormat}) AS period,
@@ -166,7 +190,7 @@ router.get('/labo-par-periode', authenticate, authorize(...REPORTS_READ), async 
           FROM examens
           WHERE date_examen >= COALESCE(${from}, CURRENT_DATE - (${defaultIntervalSql[granularity]})::interval)
             AND date_examen <= COALESCE(${to}, CURRENT_DATE)
-            AND type_examen = ${typeFilter}
+            AND type_examen = ${typeFilter} ${patients}
           GROUP BY period, type_examen
           ORDER BY period DESC, nb DESC
         `
@@ -177,7 +201,7 @@ router.get('/labo-par-periode', authenticate, authorize(...REPORTS_READ), async 
                  COALESCE(SUM(montant), 0) AS revenus
           FROM examens
           WHERE date_examen >= COALESCE(${from}, CURRENT_DATE - (${defaultIntervalSql[granularity]})::interval)
-            AND date_examen <= COALESCE(${to}, CURRENT_DATE)
+            AND date_examen <= COALESCE(${to}, CURRENT_DATE) ${patients}
           GROUP BY period, type_examen
           ORDER BY period DESC, nb DESC
         `;
@@ -224,6 +248,7 @@ router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_REA
     // boundary so the frontend can use it as a stable key.
     const dateFormat = granularity === 'year' ? 'YYYY' : granularity === 'month' ? 'YYYY-MM' : 'YYYY-MM-DD';
 
+    const patients = await patientsOf(req, 'c.patient_id');
     const rows = serviceFilter !== null
       ? await prisma.$queryRaw<Array<{ period: string; service_id: number; service_nom: string; patients: bigint }>>`
           SELECT TO_CHAR(DATE_TRUNC(${granularity}, c.date_consultation), ${dateFormat}) AS period,
@@ -234,7 +259,7 @@ router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_REA
           LEFT JOIN services s ON s.id = c.service_id
           WHERE c.date_consultation >= ${from}
             AND c.date_consultation <= ${to}
-            AND s.id = ${serviceFilter}
+            AND s.id = ${serviceFilter} ${patients}
           GROUP BY period, s.id, s.nom
           ORDER BY period DESC, patients DESC
         `
@@ -246,7 +271,7 @@ router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_REA
           FROM consultations c
           LEFT JOIN services s ON s.id = c.service_id
           WHERE c.date_consultation >= ${from}
-            AND c.date_consultation <= ${to}
+            AND c.date_consultation <= ${to} ${patients}
           GROUP BY period, s.id, s.nom
           ORDER BY period DESC, patients DESC
         `;
@@ -264,12 +289,12 @@ router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_REA
 });
 
 // Répartition par mode de paiement
-router.get('/modes-paiement', authenticate, authorize(...REPORTS_READ), async (_req: AuthRequest, res: Response): Promise<void> => {
+router.get('/modes-paiement', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mode_paiement: string; nb: bigint; total: string | number }>>`
       SELECT mode_paiement, COUNT(*)::bigint as nb, SUM(montant) as total
       FROM recettes
-      WHERE mode_paiement IS NOT NULL
+      WHERE mode_paiement IS NOT NULL ${moneySite(req, 'facility_id')}
       GROUP BY mode_paiement
     `;
     res.json(rows.map(r => ({ mode_paiement: r.mode_paiement, nb: Number(r.nb), total: Number(r.total) })));

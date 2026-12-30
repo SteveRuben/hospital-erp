@@ -5,6 +5,7 @@ import { validate, createVisiteSchema } from '../middleware/validation.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { Prisma, VisiteStatut } from '@prisma/client';
 import { patientAccessScope } from '../services/access-control.js';
+import { scopePatientSql } from '../services/patient-scope.js';
 
 const router = Router();
 
@@ -21,9 +22,7 @@ router.get('/', authenticate, asyncHandler(async (req: any, res) => {
   const statutStr: VisiteStatut = isValidVisiteStatut(String(statut)) ? (String(statut) as VisiteStatut) : VisiteStatut.active;
   const serviceFilter = service_id ? Prisma.sql`AND v.service_id = ${Number(service_id)}` : Prisma.empty;
   const scope = await patientAccessScope(req.user!);
-  const patientFilter = scope.kind === 'restricted'
-    ? (scope.ids.length === 0 ? Prisma.sql`AND FALSE` : Prisma.sql`AND v.patient_id IN (${Prisma.join(scope.ids)})`)
-    : Prisma.empty;
+  const patientFilter = scopePatientSql(scope, Prisma.sql`v.patient_id`);
   const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
     SELECT v.*,
            p.nom as patient_nom, p.prenom as patient_prenom, p.sexe, p.telephone as patient_telephone,

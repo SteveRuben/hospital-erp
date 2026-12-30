@@ -53,3 +53,13 @@ describe('verifySocketToken', () => {
     expect(await verifySocketToken(jwt.sign({ id: 7, username: 'x', role: 'admin' }, SECRET, { algorithm: 'HS512' }))).toBeNull();
   });
 });
+
+describe('socketOriginAllowed (cookie-authenticated sockets)', () => {
+  it('accepts our own host and FRONTEND_URL, refuses other sites and a missing origin', async () => {
+    const { socketOriginAllowed } = await import('../services/realtime.js');
+    expect(socketOriginAllowed('https://erp.example.org', 'erp.example.org')).toBe(true);
+    expect(socketOriginAllowed('http://localhost:3000', 'localhost:5000')).toBe(true);
+    expect(socketOriginAllowed('https://evil.example', 'erp.example.org')).toBe(false);
+    expect(socketOriginAllowed(undefined, 'erp.example.org')).toBe(false);
+  });
+});

@@ -153,7 +153,7 @@ async function getSession() {
   }
   const res = await fetch(`${BASE_URL}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Auth-Mode': 'bearer' },
     body: JSON.stringify({ username: USER, password: PASS }),
   });
   const data = await res.json();
