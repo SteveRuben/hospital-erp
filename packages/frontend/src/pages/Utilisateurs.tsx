@@ -42,7 +42,7 @@ export default function Utilisateurs() {
   const handleImpersonate = async (u: AdminUser) => {
     if (!currentUser) return;
     if (!(await confirm({ title: t('users.impersonate_title'), message: t('users.impersonate_message', { name: `${u.prenom} ${u.nom}` }), confirmLabel: t('users.impersonate') }))) return;
-    try { const { data } = await impersonateUser(u.id); startImpersonate(data.user, data.token, currentUser.id); }
+    try { const { data } = await impersonateUser(u.id); startImpersonate(data.user, currentUser.id); }
     catch (err) { fail(err); }
   };
 

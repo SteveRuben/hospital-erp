@@ -47,11 +47,11 @@ export default function NotificationsBell() {
   // Realtime push. The socket is scoped to the logged-in user's room
   // (see backend/services/realtime.ts) so we receive only our own notifs.
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
+    if (!localStorage.getItem('user')) return;
     let socket: Socket | null = null;
     try {
-      socket = io({ auth: { token }, path: '/socket.io', transports: ['websocket', 'polling'] });
+      // Authenticated by the httpOnly session cookie.
+      socket = io({ path: '/socket.io', transports: ['websocket', 'polling'], withCredentials: true });
       socket.on('notification', (n: InboxNotification) => {
         setCount(c => c + 1);
         setItems(prev => [n, ...prev].slice(0, 20));

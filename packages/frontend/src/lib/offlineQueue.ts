@@ -116,7 +116,8 @@ export async function replay(): Promise<{ sent: number; failed: number }> {
     try {
       const r = await fetch(item.url, {
         method: item.method,
-        headers: { ...item.headers, 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: { ...item.headers, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         body: item.body !== undefined ? JSON.stringify(item.body) : undefined,
       });
       if (r.ok || r.status === 201 || r.status === 204) {

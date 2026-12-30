@@ -27,7 +27,7 @@ async function getToken(): Promise<{ token: string; user: any }> {
 
   const response = await fetch(`${BASE_URL}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Auth-Mode': 'bearer' },
     body: JSON.stringify(CREDENTIALS),
   });
   const data = await response.json();

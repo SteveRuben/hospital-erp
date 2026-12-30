@@ -19,6 +19,7 @@ import type { Server as IOServer } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import type { JWTPayload } from '../types/index.js';
 import { isTokenBlacklisted, isSessionExpired } from './session.js';
+import { tokenFromCookieHeader } from './auth-cookie.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'hospital_secret_key_2024';
 
@@ -41,6 +42,14 @@ export async function verifySocketToken(token: string): Promise<number | null> {
   }
 }
 
+/** Same host, or one of FRONTEND_URL's origins. */
+export function socketOriginAllowed(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return false;
+  const allowed = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',').map(s => s.trim());
+  if (allowed.includes(origin)) return true;
+  try { return !!host && new URL(origin).host === host; } catch { return false; }
+}
+
 let io: IOServer | null = null;
 
 export function attachRealtime(httpServer: import('http').Server): void {
@@ -58,8 +67,16 @@ export function attachRealtime(httpServer: import('http').Server): void {
     });
 
     io.use((socket, next) => {
-      const token = (socket.handshake.auth?.token as string | undefined)
-        || (socket.handshake.headers.authorization?.toString().replace(/^Bearer\s+/i, ''));
+      const h = socket.handshake.headers;
+      let token = (socket.handshake.auth?.token as string | undefined)
+        || (h.authorization?.toString().replace(/^Bearer\s+/i, ''));
+      if (!token) {
+        // The browser app sends the httpOnly session cookie. Accept it only
+        // from our own pages, so another site cannot open a socket that
+        // rides on it.
+        token = tokenFromCookieHeader(h.cookie);
+        if (token && !socketOriginAllowed(h.origin, h.host)) return next(new Error('Origine refusée'));
+      }
       if (!token) return next(new Error('Token requis'));
       verifySocketToken(token).then((userId) => {
         if (userId === null) return next(new Error('Token invalide'));

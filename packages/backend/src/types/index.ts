@@ -124,6 +124,8 @@ export interface JWTPayload {
   // "must change password" — present (true) only while the user hasn't
   // completed the forced first-login password change. Omitted otherwise.
   mcp?: boolean;
+  /** Impersonation: id of the admin who opened this session as the user. */
+  imp?: number;
   /** Issued-at (epoch seconds), set by jsonwebtoken; used for session revocation. */
   iat?: number;
 }

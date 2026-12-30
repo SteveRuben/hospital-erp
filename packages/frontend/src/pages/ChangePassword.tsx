@@ -34,7 +34,7 @@ export default function ChangePassword() {
       setSuccess(true);
       // The change ends every session, this one included: carry on with the
       // fresh token the server hands back.
-      if (user) login({ ...user, must_change_password: false }, data.token);
+      if (user) login({ ...user, must_change_password: false });
       setTimeout(() => navigate('/app'), 1500);
     } catch (err: unknown) {
       setError((err as { response?: { data?: { error?: string } } })?.response?.data?.error || t('auth.change_password_error'));

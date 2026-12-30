@@ -9,6 +9,7 @@ import { validatePassword } from '../middleware/security.js';
 import { UserRole } from '../types/index.js';
 import { facilityScope } from '../services/facility-scope.js';
 import { blacklistToken, invalidateUserSessions, recordActivity } from '../services/session.js';
+import { setSessionCookie, clearSessionCookie, wantsBearer } from '../services/auth-cookie.js';
 import { logAudit } from '../services/audit.js';
 import mfa from '../services/mfa.js';
 import { lockRemainingMs, recordLoginFailure, clearLoginFailures } from '../services/login-lockout.js';
@@ -128,8 +129,9 @@ router.post('/login', validate(loginSchema), async (req: Request, res: Response)
 
     await logAudit({ userId: user.id, action: 'login', tableName: 'users', recordId: user.id, details: `Successful login from IP: ${req.ip}`, ip: req.ip || undefined });
 
+    setSessionCookie(res, token);
     res.json({
-      token,
+      ...(wantsBearer(req) ? { token } : {}),
       user: {
         id: user.id,
         username: user.username,
@@ -189,8 +191,9 @@ router.post('/login/mfa', async (req: Request, res: Response): Promise<void> => 
 
     await logAudit({ userId: user.id, action: 'login', tableName: 'users', recordId: user.id, details: 'MFA login completed' });
 
+    setSessionCookie(res, token);
     res.json({
-      token,
+      ...(wantsBearer(req) ? { token } : {}),
       user: {
         id: user.id, username: user.username, role: user.role,
         facilityId: user.facilityId ?? null,
@@ -207,6 +210,15 @@ router.post('/login/mfa', async (req: Request, res: Response): Promise<void> => 
   }
 });
 
+// Move a token kept by an older version of the app (in page storage) into
+// the httpOnly cookie, so signed-in users are not logged out by the upgrade.
+// Only a bearer token is accepted; it must pass authenticate like any call.
+router.post('/session', authenticate, (req: AuthRequest, res: Response): void => {
+  if (!req.token || !(req.headers.authorization ?? '').startsWith('Bearer ')) { res.status(400).json({ error: 'Jeton requis' }); return; }
+  setSessionCookie(res, req.token);
+  res.json({ message: 'Session enregistrée' });
+});
+
 // Logout — blacklist current token
 router.post('/logout', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -215,6 +227,7 @@ router.post('/logout', authenticate, async (req: AuthRequest, res: Response): Pr
     }
     await invalidateUserSessions(req.user!.id);
     await logAudit({ userId: req.user!.id, action: 'logout', tableName: 'users', recordId: req.user!.id });
+    clearSessionCookie(res);
     res.json({ message: 'Déconnexion réussie' });
   } catch (err) {
     res.status(500).json({ error: 'Erreur serveur' });
@@ -242,18 +255,32 @@ router.post('/mfa/setup', authenticate, async (req: AuthRequest, res: Response):
 });
 
 // MFA Verify — confirm setup with a valid token
+// Confirming or removing the second factor checks a password or a code:
+// limited per user like login (10 failures / 15 min lock it for 15 min), on
+// its own counter so a typo here never locks the user out of signing in.
+const mfaGuessKey = (userId: number) => `\u0000mfa-confirm:${userId}`;
+function mfaLocked(req: AuthRequest, res: Response): boolean {
+  const ms = lockRemainingMs(mfaGuessKey(req.user!.id));
+  if (ms <= 0) return false;
+  res.status(429).json({ error: `Trop d'essais. Réessayez dans ${Math.ceil(ms / 60000)} minute(s).`, code: 'MFA_LOCKED' });
+  return true;
+}
+function mfaFailed(req: AuthRequest, res: Response, status: number, error: string): void {
+  recordLoginFailure(mfaGuessKey(req.user!.id));
+  res.status(status).json({ error });
+}
+
 router.post('/mfa/verify', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { token } = req.body;
     if (!token) { res.status(400).json({ error: 'Code MFA requis' }); return; }
+    if (mfaLocked(req, res)) return;
 
     const secret = await mfa.getMfaSecret(req.user!.id);
     if (!secret) { res.status(400).json({ error: 'MFA non configuré' }); return; }
 
-    if (!mfa.verifyToken(token, secret)) {
-      res.status(401).json({ error: 'Code MFA invalide' });
-      return;
-    }
+    if (!mfa.verifyToken(token, secret)) { mfaFailed(req, res, 401, 'Code MFA invalide'); return; }
+    clearLoginFailures(mfaGuessKey(req.user!.id));
 
     await mfa.enableMfa(req.user!.id, secret);
     await logAudit({ userId: req.user!.id, action: 'mfa_setup', tableName: 'users', recordId: req.user!.id, details: 'MFA enabled' });
@@ -272,10 +299,11 @@ router.post('/mfa/disable', authenticate, async (req: AuthRequest, res: Response
     const targetId = user_id && isAdmin ? Number(user_id) : req.user!.id;
 
     if (!password) { res.status(400).json({ error: 'Mot de passe requis pour désactiver MFA' }); return; }
+    if (mfaLocked(req, res)) return;
     const u = await prisma.user.findUnique({ where: { id: req.user!.id }, select: { password: true } });
     if (!u) { res.status(404).json({ error: 'Utilisateur non trouvé' }); return; }
     const valid = await verifyPassword(u.password, password);
-    if (!valid) { res.status(401).json({ error: 'Mot de passe incorrect' }); return; }
+    if (!valid) { mfaFailed(req, res, 401, 'Mot de passe incorrect'); return; }
 
     if (targetId === req.user!.id) {
       // A session and the password are not enough to remove the second
@@ -283,7 +311,7 @@ router.post('/mfa/disable', authenticate, async (req: AuthRequest, res: Response
       const ownSecret = await mfa.getMfaSecret(req.user!.id);
       if (ownSecret) {
         if (!mfa_token) { res.status(400).json({ error: 'Votre code MFA actuel est requis pour désactiver le MFA' }); return; }
-        if (!mfa.verifyToken(mfa_token, ownSecret)) { res.status(401).json({ error: 'Code MFA invalide' }); return; }
+        if (!mfa.verifyToken(mfa_token, ownSecret)) { mfaFailed(req, res, 401, 'Code MFA invalide'); return; }
       }
     } else {
       // Same limits as every other user-admin action: no super admin account,
@@ -293,13 +321,11 @@ router.post('/mfa/disable', authenticate, async (req: AuthRequest, res: Response
       if (adminMfaEnabled) {
         if (!mfa_token) { res.status(400).json({ error: 'Votre code MFA est requis pour désactiver le MFA d\'un autre utilisateur' }); return; }
         const adminSecret = await mfa.getMfaSecret(req.user!.id);
-        if (!adminSecret || !mfa.verifyToken(mfa_token, adminSecret)) {
-          res.status(401).json({ error: 'Code MFA admin invalide' });
-          return;
-        }
+        if (!adminSecret || !mfa.verifyToken(mfa_token, adminSecret)) { mfaFailed(req, res, 401, 'Code MFA admin invalide'); return; }
       }
     }
 
+    clearLoginFailures(mfaGuessKey(req.user!.id));
     await mfa.disableMfa(targetId);
     await logAudit({ userId: req.user!.id, action: 'mfa_setup', tableName: 'users', recordId: targetId, details: `MFA disabled for user ${targetId}${targetId !== req.user!.id ? ' (by admin)' : ''}` });
 
@@ -794,12 +820,13 @@ router.post('/impersonate/:id', authenticate, authorize('admin'), async (req: Au
     });
     if (!target) { res.status(404).json({ error: 'Utilisateur non trouvé' }); return; }
 
-    const token = generateToken({ ...target, facilityId: target.facilityId ?? undefined });
+    const token = generateToken({ ...target, facilityId: target.facilityId ?? undefined }, false, req.user!.id);
 
     await logAudit({ userId: req.user!.id, action: 'impersonate', tableName: 'users', recordId: target.id, details: `Admin ${req.user!.username} impersonated ${target.username} (${target.role})` });
 
+    setSessionCookie(res, token);
     res.json({
-      token,
+      ...(wantsBearer(req) ? { token } : {}),
       user: { id: target.id, username: target.username, role: target.role, nom: target.nom, prenom: target.prenom },
       impersonatedBy: { id: req.user!.id, username: req.user!.username },
     });
@@ -811,10 +838,19 @@ router.post('/stop-impersonate', authenticate, async (req: AuthRequest, res: Res
   try {
     const { admin_id } = req.body;
     if (!admin_id) { res.status(400).json({ error: 'admin_id requis' }); return; }
+    // Only the impersonation session itself may return to the admin who
+    // opened it: the token carries that admin's id. Before, any user who had
+    // been impersonated in the last 8 hours could get an admin token from
+    // their own ordinary session.
+    if (req.user!.imp !== Number(admin_id)) {
+      console.warn(`[SECURITY] ${req.user!.username} tried to stop an impersonation without an impersonation session (admin_id=${admin_id})`);
+      res.status(403).json({ error: 'Aucune session d\'impersonation trouvée' });
+      return;
+    }
 
     const eightHoursAgo = new Date(Date.now() - 8 * 60 * 60 * 1000);
     const impersonationCheck = await prisma.auditLog.findFirst({
-      where: { userId: admin_id, action: 'impersonate', recordId: req.user!.id, createdAt: { gt: eightHoursAgo } },
+      where: { userId: Number(admin_id), action: 'impersonate', recordId: req.user!.id, createdAt: { gt: eightHoursAgo } },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
     });
@@ -824,7 +860,7 @@ router.post('/stop-impersonate', authenticate, async (req: AuthRequest, res: Res
     }
 
     const admin = await prisma.user.findFirst({
-      where: { id: admin_id, role: 'admin' },
+      where: { id: Number(admin_id), role: { in: ['admin', 'super_admin'] } },
       select: { id: true, username: true, role: true, nom: true, prenom: true, facilityId: true },
     });
     if (!admin) { res.status(403).json({ error: 'Utilisateur admin non trouvé' }); return; }
@@ -833,7 +869,9 @@ router.post('/stop-impersonate', authenticate, async (req: AuthRequest, res: Res
 
     await logAudit({ userId: admin.id, action: 'stop_impersonate' as any, tableName: 'users', recordId: admin.id, details: `Admin ${admin.username} stopped impersonation` });
 
-    res.json({ token, user: { id: admin.id, username: admin.username, role: admin.role, nom: admin.nom, prenom: admin.prenom } });
+    if (req.token) await blacklistToken(req.token, 8 * 60 * 60 * 1000);
+    setSessionCookie(res, token);
+    res.json({ ...(wantsBearer(req) ? { token } : {}), user: { id: admin.id, username: admin.username, role: admin.role, nom: admin.nom, prenom: admin.prenom } });
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
@@ -869,7 +907,8 @@ router.post('/change-password', authenticate, async (req: AuthRequest, res: Resp
     // silently unscoped the user (patients created without facility_id and
     // invisible to facility-filtered lists) after every password change.
     const newToken = generateToken({ id: req.user!.id, username: req.user!.username, role: req.user!.role, facilityId: u.facilityId ?? undefined });
-    res.json({ message: 'Mot de passe modifié', token: newToken });
+    setSessionCookie(res, newToken);
+    res.json({ message: 'Mot de passe modifié', ...(wantsBearer(req) ? { token: newToken } : {}) });
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 

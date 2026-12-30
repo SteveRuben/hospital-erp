@@ -72,6 +72,7 @@ process.env.NODE_ENV = 'test';
 
 const { default: app } = await import('../app.js');
 const { default: request } = await import('supertest');
+const { resetLoginLockouts } = await import('../services/login-lockout.js');
 
 const as = (role: string, id: number, facilityId?: number) => ({ Authorization: `Bearer ${jwt.sign({ id, username: `u${id}`, role, facilityId }, JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h', issuer: 'hospital-erp', audience: 'hospital-erp-frontend' })}` });
 const users: Record<number, { role: string; facilityId: number | null }> = {
@@ -86,6 +87,7 @@ beforeEach(() => {
   for (const k of Object.keys(overrides)) delete overrides[k];
   for (const k of Object.keys(mfaState)) delete mfaState[Number(k)];
   mockDisable.mockClear();
+  resetLoginLockouts();
   overrides['user.findUnique'] = async (args: unknown) => {
     const id = (args as { where: { id: number } }).where.id;
     return users[id] ? { ...users[id], id, password: '$argon2id$stored' } : null;
@@ -132,5 +134,31 @@ describe('turning off your own two-factor', () => {
   it('still needs the password', async () => {
     mfaState[3] = true;
     expect((await disable(as('medecin', 3, 1), { password: 'wrong', mfa_token: '123456' })).status).toBe(401);
+  });
+});
+
+describe('guessing the password or code is limited', () => {
+  it('turning off: 10 wrong passwords or codes lock the action, even with the right ones', async () => {
+    mfaState[3] = true;
+    for (let i = 0; i < 5; i++) expect((await disable(as('medecin', 3, 1), { password: 'wrong', mfa_token: '123456' })).status).toBe(401);
+    for (let i = 0; i < 5; i++) expect((await disable(as('medecin', 3, 1), { password: 'Right1!pw', mfa_token: '000000' })).status).toBe(401);
+    const res = await disable(as('medecin', 3, 1), { password: 'Right1!pw', mfa_token: '123456' });
+    expect(res.status).toBe(429);
+    expect(res.body.code).toBe('MFA_LOCKED');
+    expect(mockDisable).not.toHaveBeenCalled();
+  });
+
+  it('confirming setup: 10 wrong codes lock confirmation', async () => {
+    mfaState[3] = true;
+    const verify = (token: string) => request(app).post('/api/auth/mfa/verify').set(as('medecin', 3, 1)).send({ token });
+    for (let i = 0; i < 10; i++) expect((await verify('000000')).status).toBe(401);
+    expect((await verify('123456')).status).toBe(429);
+  });
+
+  it('a correct attempt resets the count', async () => {
+    mfaState[3] = true;
+    for (let i = 0; i < 9; i++) await disable(as('medecin', 3, 1), { password: 'wrong' });
+    expect((await disable(as('medecin', 3, 1), { password: 'Right1!pw', mfa_token: '123456' })).status).toBe(200);
+    expect((await disable(as('medecin', 3, 1), { password: 'wrong' })).status).toBe(401);
   });
 });

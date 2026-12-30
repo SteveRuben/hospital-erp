@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { UserRole, JWTPayload } from '../types/index.js';
 import { isTokenBlacklisted, recordActivity, isSessionExpired } from '../services/session.js';
+import { tokenFromCookieHeader } from '../services/auth-cookie.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'hospital_secret_key_2024';
 const JWT_ALGORITHM = 'HS256' as const;
@@ -11,6 +12,8 @@ if (process.env.NODE_ENV === 'production' && JWT_SECRET === 'hospital_secret_key
   console.error('CRITICAL: JWT_SECRET must be set in production');
   process.exit(1);
 }
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export interface AuthRequest extends Request {
   user?: JWTPayload;
@@ -25,9 +28,10 @@ export interface AuthRequest extends Request {
  */
 export function verifiedUserId(req: Request): number | null {
   const h = req.headers.authorization;
-  if (!h?.startsWith('Bearer ')) return null;
+  const raw = h?.startsWith('Bearer ') ? h.substring(7) : tokenFromCookieHeader(req.headers.cookie);
+  if (!raw) return null;
   try {
-    const d = jwt.verify(h.substring(7), JWT_SECRET, { algorithms: [JWT_ALGORITHM], maxAge: '24h' }) as JWTPayload;
+    const d = jwt.verify(raw, JWT_SECRET, { algorithms: [JWT_ALGORITHM], maxAge: '24h' }) as JWTPayload;
     return typeof d.id === 'number' && d.id > 0 ? d.id : null;
   } catch {
     return null;
@@ -36,13 +40,27 @@ export function verifiedUserId(req: Request): number | null {
 
 export const authenticate = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
-  
+
+  // Bearer header (API clients) first, else the httpOnly session cookie
+  // (the browser app).
   let token: string | undefined;
-  
+  let viaCookie = false;
   if (authHeader?.startsWith('Bearer ')) {
     token = authHeader.substring(7);
+  } else {
+    token = tokenFromCookieHeader(req.headers.cookie);
+    viaCookie = !!token;
   }
-  
+
+  // CSRF: a cookie is sent by the browser on its own, so a cookie-
+  // authenticated write must also carry a header only our own scripts can
+  // add (other origins would need a CORS preflight we refuse). SameSite=
+  // Strict already blocks most of this; the header covers older browsers.
+  if (viaCookie && !SAFE_METHODS.has(req.method) && req.headers['x-requested-with'] !== 'XMLHttpRequest') {
+    res.status(403).json({ error: 'Requête refusée', code: 'CSRF_HEADER_REQUIRED' });
+    return;
+  }
+
   if (!token) {
     res.status(401).json({ error: 'Token requis' });
     return;
@@ -126,9 +144,9 @@ export const authorize = (...roles: UserRole[]) => {
 // can gate the session until the forced first-login change is done. Omitted
 // when false to keep the token small and avoid a stale claim after the change
 // (change-password issues a fresh token without it).
-export const generateToken = (user: { id: number; username: string; role: UserRole; facilityId?: number }, mustChangePassword = false): string => {
+export const generateToken = (user: { id: number; username: string; role: UserRole; facilityId?: number }, mustChangePassword = false, impersonatedBy?: number): string => {
   return jwt.sign(
-    { id: user.id, username: user.username, role: user.role, facilityId: user.facilityId, ...(mustChangePassword ? { mcp: true } : {}) },
+    { id: user.id, username: user.username, role: user.role, facilityId: user.facilityId, ...(mustChangePassword ? { mcp: true } : {}), ...(impersonatedBy ? { imp: impersonatedBy } : {}) },
     JWT_SECRET,
     {
       algorithm: JWT_ALGORITHM,
