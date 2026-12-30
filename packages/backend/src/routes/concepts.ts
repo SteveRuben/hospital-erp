@@ -36,6 +36,13 @@ router.get('/cim-10/search', authenticate, async (req: AuthRequest, res: Respons
 });
 
 // Get all concepts (with optional search/filter)
+// The dictionary page reads snake_case; Prisma gives camelCase (and Decimal
+// for the range). Without this the range column was always "-".
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+function conceptSnake<T extends { valeurMin?: unknown; valeurMax?: unknown }>(c: T) {
+  return { ...c, valeur_min: num(c.valeurMin), valeur_max: num(c.valeurMax) };
+}
+
 router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { search, classe, datatype, actif = 'true' } = req.query;
@@ -49,7 +56,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
     if (classe) where.classe = classe as Prisma.ConceptWhereInput['classe'];
     if (datatype) where.datatype = datatype as Prisma.ConceptWhereInput['datatype'];
     const rows = await prisma.concept.findMany({ where, orderBy: [{ classe: 'asc' }, { nom: 'asc' }] });
-    res.json(rows);
+    res.json(rows.map(conceptSnake));
   } catch (err) { console.error(err); res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
@@ -68,7 +75,7 @@ router.get('/:id', authenticate, async (req: AuthRequest, res: Response): Promis
       ORDER BY cr.ordre
     `;
     const mappings = await prisma.conceptMapping.findMany({ where: { conceptId } });
-    res.json({ ...concept, noms, reponses, mappings });
+    res.json({ ...conceptSnake(concept), noms, reponses, mappings: mappings.map(m => ({ ...m, code_externe: m.codeExterne })) });
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 

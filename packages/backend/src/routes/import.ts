@@ -130,6 +130,8 @@ router.post('/tarifs', authenticate, authorize('admin', 'comptable'), upload.sin
 
 // Import users — per-user random passwords (OWASP A07).
 // The response returns a CSV the admin must distribute manually; passwords are NOT logged.
+const IMPORTABLE_ROLES: UserRole[] = ['admin', 'medecin', 'comptable', 'laborantin', 'reception', 'pharmacien', 'infirmier', 'chef_pole'];
+
 router.post('/users', authenticate, authorize('admin'), upload.single('file'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     if (!req.file) { res.status(400).json({ error: 'Fichier requis' }); return; }
@@ -140,8 +142,15 @@ router.post('/users', authenticate, authorize('admin'), upload.single('file'), a
       try {
         const u = mapUserFields(rows[i]);
         if (!u.username) { errors.push(`Ligne ${i + 2}: username requis`); continue; }
-        const validRoles = ['admin', 'medecin', 'comptable', 'laborantin', 'reception'];
-        const role = (validRoles.includes(u.role || '') ? u.role : 'reception') as UserRole;
+        // Every role but super_admin (only a super admin may create one, via the
+        // users screen). Blank → reception; anything else unknown is an error
+        // rather than a silent receptionist.
+        const requested = (u.role || '').trim().toLowerCase();
+        if (requested && !IMPORTABLE_ROLES.includes(requested as UserRole)) {
+          errors.push(`Ligne ${i + 2}: rôle inconnu ou non autorisé « ${requested} »`);
+          continue;
+        }
+        const role = (requested || 'reception') as UserRole;
         const existing = await prisma.user.findUnique({ where: { username: u.username }, select: { id: true } });
         if (!existing) {
           const plainPassword = generateRandomPassword();

@@ -233,8 +233,8 @@ function App() {
                         <Route path="/facturation/tarifs/nouveau" element={<RoleGuard roles={['admin','comptable']}><TarifForm /></RoleGuard>} />
                         <Route path="/facturation/tarifs/:id/modifier" element={<RoleGuard roles={['admin','comptable']}><TarifForm /></RoleGuard>} />
                         <Route path="/facturation/factures/nouvelle" element={<RoleGuard roles={['admin','comptable']}><FactureForm /></RoleGuard>} />
-                        <Route path="/assurances/nouvelle" element={<RoleGuard roles={['admin','comptable']}><AssuranceForm /></RoleGuard>} />
-                        <Route path="/assurances/:id/modifier" element={<RoleGuard roles={['admin','comptable']}><AssuranceForm /></RoleGuard>} />
+                        <Route path="/assurances/nouvelle" element={<RoleGuard roles={['admin']}><AssuranceForm /></RoleGuard>} />
+                        <Route path="/assurances/:id/modifier" element={<RoleGuard roles={['admin']}><AssuranceForm /></RoleGuard>} />
                         <Route path="/rendezvous/nouveau" element={<RoleGuard roles={['admin','medecin','reception','super_admin','chef_pole']}><RendezVousForm /></RoleGuard>} />
                       </Routes>
                     </Suspense>

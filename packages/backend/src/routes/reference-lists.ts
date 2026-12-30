@@ -52,6 +52,12 @@ router.get('/:categorie/tree', authenticate, async (req: AuthRequest, res: Respo
 });
 
 // Get items by category (only active by default)
+// The admin page reads snake_case (parent_code, par_defaut); Prisma returns
+// camelCase, so cities never showed under their country. Send both.
+function refSnake<T extends { parentCode: string | null; parDefaut: boolean }>(r: T) {
+  return { ...r, parent_code: r.parentCode, par_defaut: r.parDefaut };
+}
+
 router.get('/:categorie', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { all, parent } = req.query;
@@ -62,7 +68,7 @@ router.get('/:categorie', authenticate, async (req: AuthRequest, res: Response):
       where,
       orderBy: [{ ordre: 'asc' }, { libelle: 'asc' }],
     });
-    res.json(rows);
+    res.json(rows.map(refSnake));
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
@@ -118,7 +124,9 @@ router.put('/:categorie/:code', authenticate, authorize('admin'), async (req: Au
     if (actif !== undefined && actif !== null) data.actif = actif;
     if (par_defaut !== undefined && par_defaut !== null) data.parDefaut = par_defaut;
     if (ordre !== undefined && ordre !== null) data.ordre = ordre;
-    data.parentCode = parent_code || null;
+    // Only when sent: "set as default" (body { par_defaut }) used to wipe the
+    // parent, detaching a city from its country.
+    if (parent_code !== undefined) data.parentCode = parent_code || null;
     if (metadata !== undefined && metadata !== null) data.metadata = metadata;
 
     let updated;

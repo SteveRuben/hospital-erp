@@ -1,44 +1,29 @@
 import { useEffect, useState, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  getAssurancesAdmin,
-  getPrisesEnCharge, updatePECStatut,
-  type AssuranceAdminRow, type PriseEnChargeRow,
-} from '../services/api';
+import { Link } from 'react-router-dom';
+import { getAssurancesAdmin, getPrisesEnCharge, updatePECStatut, type AssuranceAdminRow, type PriseEnChargeRow } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
+import { StatusBadge } from '../components/StatusBadge';
 import { AuthContext } from '../App';
-import { useMoney } from '../components/format';
-import { intlLocale } from '../i18n';
+import { useMoney, formatDate } from '../components/format';
+import { t } from '../i18n';
 
-const STATUT_TAG: Record<PriseEnChargeRow['statut'], string> = {
-  en_attente: 'tag-orange',
-  accordee:   'tag-blue',
-  payee:      'tag-green',
-  refusee:    'tag-red',
-};
-const STATUT_LABEL: Record<PriseEnChargeRow['statut'], string> = {
-  en_attente: 'En attente',
-  accordee:   'Accordée',
-  payee:      'Payée',
-  refusee:    'Refusée',
-};
-
+type Statut = PriseEnChargeRow['statut'];
+const STATUTS: Statut[] = ['en_attente', 'accordee', 'payee', 'refusee'];
+const TONE: Record<Statut, 'waiting' | 'progress' | 'done' | 'cancelled'> = { en_attente: 'waiting', accordee: 'progress', payee: 'done', refusee: 'cancelled' };
+const errorOf = (err: unknown) => (err as { response?: { data?: { error?: string } } }).response?.data?.error;
 
 export default function Assurances() {
   const fmt = useMoney();
-  const navigate = useNavigate();
   const { user } = useContext(AuthContext);
   const { showSnackbar } = useSnackbar();
   const [tab, setTab] = useState<'pec' | 'registre'>('pec');
   const [loading, setLoading] = useState(true);
-
-  // PEC
+  const [loadError, setLoadError] = useState(false);
   const [pec, setPec] = useState<PriseEnChargeRow[]>([]);
-  const [filterAssurance, setFilterAssurance] = useState<string>('');
-  const [filterStatut, setFilterStatut] = useState<string>('');
-  const [editPec, setEditPec] = useState<{ row: PriseEnChargeRow; nextStatut: PriseEnChargeRow['statut']; notes: string } | null>(null);
-
-  // Registre
+  const [filterAssurance, setFilterAssurance] = useState('');
+  const [filterStatut, setFilterStatut] = useState('');
+  const [editPec, setEditPec] = useState<{ row: PriseEnChargeRow; nextStatut: Statut; notes: string } | null>(null);
+  const [saving, setSaving] = useState(false);
   const [assurances, setAssurances] = useState<AssuranceAdminRow[]>([]);
 
   const isAdmin = user?.role === 'admin';
@@ -48,35 +33,32 @@ export default function Assurances() {
 
   const loadAll = async () => {
     setLoading(true);
-    try {
-      const [a, p] = await Promise.all([
-        getAssurancesAdmin().catch(() => ({ data: [] })),
-        getPrisesEnCharge({
-          assurance_id: filterAssurance ? Number(filterAssurance) : undefined,
-          statut: filterStatut || undefined,
-        }).catch(() => ({ data: [] })),
-      ]);
-      setAssurances(a.data); setPec(p.data);
-    } finally { setLoading(false); }
+    // Both lists are admin/accountant only on the API: a refusal used to
+    // show as an empty page ("no coverage"), now it says so.
+    const [a, p] = await Promise.allSettled([
+      getAssurancesAdmin(),
+      getPrisesEnCharge({ assurance_id: filterAssurance ? Number(filterAssurance) : undefined, statut: filterStatut || undefined }),
+    ]);
+    setAssurances(a.status === 'fulfilled' ? a.value.data : []);
+    setPec(p.status === 'fulfilled' ? p.value.data : []);
+    setLoadError(a.status === 'rejected' || p.status === 'rejected');
+    setLoading(false);
   };
 
   const submitChangeStatut = async () => {
     if (!editPec) return;
+    setSaving(true);
     try {
       await updatePECStatut(editPec.row.id, editPec.nextStatut, editPec.notes || undefined);
       setEditPec(null);
+      showSnackbar(t('insurers.status_updated'), 'success');
       await loadAll();
-      showSnackbar('Statut mis à jour', 'success');
-    } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur', 'error');
-    }
+    } catch (err) { showSnackbar(errorOf(err) || t('common.save_error'), 'error'); }
+    finally { setSaving(false); }
   };
 
-  if (loading && pec.length === 0 && assurances.length === 0) {
-    return <div className="loading"><div className="spinner"></div></div>;
-  }
+  if (loading && pec.length === 0 && assurances.length === 0) return <div className="loading"><div className="spinner"></div></div>;
 
-  // Stats agrégats pour le résumé du haut
   const totalAttente = assurances.reduce((s, a) => s + a.nb_en_attente, 0);
   const totalAccordee = assurances.reduce((s, a) => s + a.nb_accordee, 0);
   const montantARecouvrer = assurances.reduce((s, a) => s + Number(a.montant_a_recouvrer), 0);
@@ -84,93 +66,68 @@ export default function Assurances() {
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Assurances</span></nav>
-      <div className="page-header"><h1 className="page-title">Assurances & prises en charge</h1></div>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('insurers.crumb')}</span></nav>
+      <div className="page-header"><h1 className="page-title">{t('insurers.title')}</h1></div>
+
+      {loadError && <div className="notification notification-error mb-2" role="alert"><i className="bi bi-exclamation-triangle"></i><span>{t('insurers.load_error')}</span></div>}
 
       <div className="grid-4 mb-3">
-        <div className="tile stat-tile">
-          <div className="stat-value">{totalAttente}</div>
-          <div className="stat-label">PEC en attente</div>
-        </div>
-        <div className="tile stat-tile">
-          <div className="stat-value stat-value-progress">{totalAccordee}</div>
-          <div className="stat-label">PEC accordées</div>
-        </div>
-        <div className="tile stat-tile">
-          <div className="stat-value stat-value-waiting">{fmt(montantARecouvrer)}</div>
-          <div className="stat-label">À recouvrer</div>
-        </div>
-        <div className="tile stat-tile">
-          <div className="stat-value stat-value-done">{fmt(montantRecouvre)}</div>
-          <div className="stat-label">Recouvré</div>
-        </div>
+        <div className="tile stat-tile"><div className="stat-value">{totalAttente}</div><div className="stat-label">{t('insurers.stat_pending')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-progress">{totalAccordee}</div><div className="stat-label">{t('insurers.stat_granted')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-waiting">{fmt(montantARecouvrer)}</div><div className="stat-label">{t('insurers.stat_to_recover')}</div></div>
+        <div className="tile stat-tile"><div className="stat-value stat-value-done">{fmt(montantRecouvre)}</div><div className="stat-label">{t('insurers.stat_recovered')}</div></div>
       </div>
 
-      <div className="tabs mb-2">
-        <button className={`tab-item ${tab === 'pec' ? 'active' : ''}`} onClick={() => setTab('pec')}>Prises en charge ({pec.length})</button>
-        <button className={`tab-item ${tab === 'registre' ? 'active' : ''}`} onClick={() => setTab('registre')}>Registre des assurances ({assurances.length})</button>
+      <div className="tabs tabs-scroll mb-2" role="tablist">
+        <button role="tab" aria-selected={tab === 'pec'} className={`tab-item ${tab === 'pec' ? 'active' : ''}`} onClick={() => setTab('pec')}>{t('insurers.tab_pec', { n: pec.length })}</button>
+        <button role="tab" aria-selected={tab === 'registre'} className={`tab-item ${tab === 'registre' ? 'active' : ''}`} onClick={() => setTab('registre')}>{t('insurers.tab_registry', { n: assurances.length })}</button>
       </div>
 
       {tab === 'pec' && (
         <div>
-          <div className="tile mb-2" style={{ padding: '0.75rem 1rem', display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            <div className="form-group" style={{ marginBottom: 0, minWidth: '180px' }}>
-              <select className="form-select" value={filterAssurance} onChange={e => setFilterAssurance(e.target.value)} style={{ fontSize: '0.8125rem' }}>
-                <option value="">Toutes les assurances</option>
-                {assurances.map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}
-              </select>
-            </div>
-            <div className="form-group" style={{ marginBottom: 0, minWidth: '160px' }}>
-              <select className="form-select" value={filterStatut} onChange={e => setFilterStatut(e.target.value)} style={{ fontSize: '0.8125rem' }}>
-                <option value="">Tous les statuts</option>
-                <option value="en_attente">En attente</option>
-                <option value="accordee">Accordée</option>
-                <option value="payee">Payée</option>
-                <option value="refusee">Refusée</option>
-              </select>
-            </div>
-            {(filterAssurance || filterStatut) && (
-              <button className="btn-ghost btn-sm" onClick={() => { setFilterAssurance(''); setFilterStatut(''); }}>Réinitialiser</button>
-            )}
+          <div className="tile filter-row mb-2">
+            <select className="form-select filter-select" aria-label={t('insurers.filter_insurer')} value={filterAssurance} onChange={e => setFilterAssurance(e.target.value)}>
+              <option value="">{t('insurers.all_insurers')}</option>
+              {assurances.map(a => <option key={a.id} value={a.id}>{a.nom}</option>)}
+            </select>
+            <select className="form-select filter-select" aria-label={t('common.status')} value={filterStatut} onChange={e => setFilterStatut(e.target.value)}>
+              <option value="">{t('insurers.all_statuses')}</option>
+              {STATUTS.map(s => <option key={s} value={s}>{t(`insurers.status.${s}`)}</option>)}
+            </select>
+            {(filterAssurance || filterStatut) && <button className="btn-ghost btn-sm" onClick={() => { setFilterAssurance(''); setFilterStatut(''); }}>{t('common.reset')}</button>}
           </div>
 
-          <table className="data-table" style={{ fontSize: '0.8125rem' }}>
-            <thead><tr><th>Date</th><th>Patient</th><th>Assurance</th><th>N° police</th><th>Examen</th><th>Total</th><th>Assurance</th><th>Patient</th><th>Statut</th><th></th></tr></thead>
+          <table className="data-table">
+            <thead><tr><th>{t('common.date')}</th><th>{t('common.patient')}</th><th>{t('insurers.insurer')}</th><th>{t('insurers.policy')}</th><th>{t('insurers.exam')}</th><th>{t('insurers.total')}</th><th>{t('insurers.insurer_share')}</th><th>{t('insurers.patient_share')}</th><th>{t('common.status')}</th><th><span className="sr-only">{t('common.actions')}</span></th></tr></thead>
             <tbody>
               {pec.map(p => (
                 <tr key={p.id}>
-                  <td>{new Date(p.createdAt).toLocaleDateString(intlLocale())}</td>
-                  <td className="fw-600" style={{ cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${p.patientId}`)}>
-                    {p.patient_prenom} {p.patient_nom}
-                    {p.patient_reference && <span className="text-muted" style={{ marginLeft: '0.375rem', fontSize: '0.6875rem' }}>{p.patient_reference}</span>}
+                  <td>{formatDate(p.createdAt)}</td>
+                  <td className="fw-600">
+                    <Link to={`/app/patients/${p.patientId}`}>{p.patient_prenom} {p.patient_nom}</Link>
+                    {p.patient_reference && <> <span className="text-muted text-small">{p.patient_reference}</span></>}
                   </td>
-                  <td>{p.assurance_nom}{p.assurance_code && <span className="text-muted" style={{ fontSize: '0.6875rem', marginLeft: '0.25rem' }}>({p.assurance_code})</span>}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '0.75rem' }}>{p.numeroPolice}</td>
+                  <td>{p.assurance_nom}{p.assurance_code && <> <span className="text-muted text-small">({p.assurance_code})</span></>}</td>
+                  <td className="mono">{p.numeroPolice}</td>
                   <td>{p.examen_type || '-'}</td>
                   <td className="fw-600">{fmt(p.montantTotal)}</td>
-                  <td className="text-info">{fmt(p.montantAssurance)}</td>
+                  <td>{fmt(p.montantAssurance)}</td>
                   <td>{fmt(p.montantPatient)}</td>
-                  <td><span className={`tag ${STATUT_TAG[p.statut]}`}>{STATUT_LABEL[p.statut]}</span></td>
-                  <td>
-                    {canEdit && p.statut !== 'payee' && p.statut !== 'refusee' && (
-                      <div className="d-flex gap-1">
-                        {p.statut === 'en_attente' && (
-                          <>
-                            <button className="btn-ghost btn-sm" title="Accorder" onClick={() => setEditPec({ row: p, nextStatut: 'accordee', notes: '' })}><i className="bi bi-check-circle text-info"></i></button>
-                            <button className="btn-ghost btn-sm" title="Refuser" onClick={() => setEditPec({ row: p, nextStatut: 'refusee', notes: '' })}><i className="bi bi-x-circle text-danger"></i></button>
-                          </>
-                        )}
-                        {p.statut === 'accordee' && (
-                          <button className="btn-ghost btn-sm" title="Marquer payée" onClick={() => setEditPec({ row: p, nextStatut: 'payee', notes: '' })}><i className="bi bi-cash-coin text-success"></i></button>
-                        )}
-                      </div>
+                  <td><StatusBadge tone={TONE[p.statut]}>{t(`insurers.status.${p.statut}`)}</StatusBadge></td>
+                  <td className="nowrap">
+                    {canEdit && p.statut === 'en_attente' && (
+                      <>
+                        <button className="btn-icon" title={t('insurers.action.accordee')} aria-label={t('insurers.action.accordee')} onClick={() => setEditPec({ row: p, nextStatut: 'accordee', notes: '' })}><i className="bi bi-check-circle text-info"></i></button>
+                        <button className="btn-icon" title={t('insurers.action.refusee')} aria-label={t('insurers.action.refusee')} onClick={() => setEditPec({ row: p, nextStatut: 'refusee', notes: '' })}><i className="bi bi-x-circle text-danger"></i></button>
+                      </>
+                    )}
+                    {canEdit && p.statut === 'accordee' && (
+                      <button className="btn-icon" title={t('insurers.action.payee')} aria-label={t('insurers.action.payee')} onClick={() => setEditPec({ row: p, nextStatut: 'payee', notes: '' })}><i className="bi bi-cash-coin text-success"></i></button>
                     )}
                   </td>
                 </tr>
               ))}
-              {pec.length === 0 && (
-                <tr><td colSpan={10} className="table-empty"><i className="bi bi-shield-check" style={{ fontSize: '2rem', display: 'block', marginBottom: '0.5rem' }}></i>Aucune prise en charge dans ces filtres</td></tr>
-              )}
+              {pec.length === 0 && <tr><td colSpan={10} className="table-empty"><i className="bi bi-shield-check"></i>{t('insurers.no_pec')}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -178,80 +135,61 @@ export default function Assurances() {
 
       {tab === 'registre' && (
         <div>
-          <div className="d-flex justify-between align-center mb-2">
-            <p className="text-muted" style={{ fontSize: '0.8125rem', margin: 0 }}>
-              Compagnies acceptées par l'établissement. Le taux par défaut hydrate la part « assurance » dans le modal de paiement.
-            </p>
-            {isAdmin && (
-              <button className="btn-primary btn-sm" onClick={() => navigate('/app/assurances/nouvelle')}><i className="bi bi-plus"></i> Nouvelle assurance</button>
-            )}
+          <div className="detail-head mb-2">
+            <p className="text-muted text-small">{t('insurers.registry_hint')}</p>
+            {isAdmin && <Link className="btn-primary btn-sm" to="/app/assurances/nouvelle"><i className="bi bi-plus"></i> {t('insurers.new')}</Link>}
           </div>
-          <table className="data-table" style={{ fontSize: '0.8125rem' }}>
-            <thead><tr><th>Nom</th><th>Code</th><th>Contact</th><th>Taux défaut</th><th>Actif</th><th>En attente</th><th>Accordées</th><th>Payées</th><th>Refusées</th><th>À recouvrer</th><th>Recouvré</th><th></th></tr></thead>
+          <table className="data-table">
+            <thead><tr><th>{t('pharmacy.name')}</th><th>{t('services.code')}</th><th>{t('insurers.contact')}</th><th>{t('insurers.rate')}</th><th>{t('common.status')}</th><th>{t('insurers.status.en_attente')}</th><th>{t('insurers.granted_pl')}</th><th>{t('insurers.paid_pl')}</th><th>{t('insurers.refused_pl')}</th><th>{t('insurers.stat_to_recover')}</th><th>{t('insurers.stat_recovered')}</th><th><span className="sr-only">{t('common.actions')}</span></th></tr></thead>
             <tbody>
               {assurances.map(a => (
-                <tr key={a.id} style={{ opacity: a.actif ? 1 : 0.55 }}>
+                <tr key={a.id} className={a.actif ? undefined : 'row-muted'}>
                   <td className="fw-600">{a.nom}</td>
-                  <td style={{ fontFamily: 'monospace', fontSize: '0.6875rem' }}>{a.code || '-'}</td>
+                  <td className="mono">{a.code || '-'}</td>
                   <td>{a.contact || '-'}</td>
                   <td>{a.tauxDefaut != null ? `${a.tauxDefaut} %` : '-'}</td>
-                  <td>{a.actif ? <span className="tag tag-green">Actif</span> : <span className="tag tag-gray">Inactif</span>}</td>
+                  <td>{a.actif ? <StatusBadge tone="done">{t('common.active_f')}</StatusBadge> : <StatusBadge tone="cancelled">{t('common.inactive_f')}</StatusBadge>}</td>
                   <td>{a.nb_en_attente}</td>
-                  <td className="text-info">{a.nb_accordee}</td>
-                  <td className="text-success">{a.nb_payee}</td>
-                  <td className="text-danger">{a.nb_refusee}</td>
-                  <td className="text-warning fw-600">{fmt(a.montant_a_recouvrer)}</td>
-                  <td className="text-success fw-600">{fmt(a.montant_recouvre)}</td>
-                  <td>
-                    {isAdmin && (
-                      <button className="btn-icon" title="Modifier" onClick={() => navigate(`/app/assurances/${a.id}/modifier`)}><i className="bi bi-pencil"></i></button>
-                    )}
-                  </td>
+                  <td>{a.nb_accordee}</td>
+                  <td>{a.nb_payee}</td>
+                  <td>{a.nb_refusee}</td>
+                  <td className="fw-600">{fmt(a.montant_a_recouvrer)}</td>
+                  <td className="fw-600">{fmt(a.montant_recouvre)}</td>
+                  <td>{isAdmin && <Link className="btn-icon" to={`/app/assurances/${a.id}/modifier`} title={t('common.edit')} aria-label={`${t('common.edit')} ${a.nom}`}><i className="bi bi-pencil"></i></Link>}</td>
                 </tr>
               ))}
-              {assurances.length === 0 && (
-                <tr><td colSpan={12} className="table-empty">Aucune assurance enregistrée</td></tr>
-              )}
+              {assurances.length === 0 && <tr><td colSpan={12} className="table-empty">{t('insurers.none')}</td></tr>}
             </tbody>
           </table>
         </div>
       )}
 
-      {/* Modal — changer le statut d'une PEC */}
       {editPec && (
         <div className="modal-overlay" onClick={() => setEditPec(null)}>
-          <div className="modal-container" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+          <div className="modal-container modal-narrow" role="dialog" aria-modal="true" aria-labelledby="pec-title" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{STATUT_LABEL[editPec.nextStatut]} la prise en charge</h3>
-              <button className="btn-icon" onClick={() => setEditPec(null)}><i className="bi bi-x-lg"></i></button>
+              <h3 id="pec-title">{t(`insurers.action_title.${editPec.nextStatut}`)}</h3>
+              <button className="btn-icon" onClick={() => setEditPec(null)} title={t('common.close')} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button>
             </div>
             <div className="modal-body">
-              <div style={{ background: 'var(--cds-ui-01)', padding: '0.5rem 0.75rem', borderRadius: '4px', marginBottom: '1rem', fontSize: '0.8125rem' }}>
+              <div className="option-box mb-2">
                 <div className="fw-600">{editPec.row.patient_prenom} {editPec.row.patient_nom}</div>
-                <div className="text-muted">{editPec.row.assurance_nom} — {editPec.row.numeroPolice}</div>
-                <div className="text-muted" style={{ marginTop: '0.25rem' }}>
-                  Total {fmt(editPec.row.montantTotal)} — Assurance {fmt(editPec.row.montantAssurance)}
-                </div>
+                <div className="text-muted text-small">{editPec.row.assurance_nom} — {editPec.row.numeroPolice}</div>
+                <div className="text-muted text-small">{t('insurers.modal_amounts', { total: fmt(editPec.row.montantTotal), share: fmt(editPec.row.montantAssurance) })}</div>
               </div>
               <div className="form-group">
-                <label className="form-label">Notes (optionnel)</label>
-                <textarea
-                  className="form-input"
-                  rows={3}
-                  value={editPec.notes}
-                  onChange={e => setEditPec({ ...editPec, notes: e.target.value })}
-                  placeholder={editPec.nextStatut === 'refusee' ? 'Motif du refus' : editPec.nextStatut === 'payee' ? 'Référence du virement assureur' : ''}
-                />
+                <label className="form-label" htmlFor="pec-notes">{t('insurers.notes')} <span className="text-muted label-hint">{t('common.optional')}</span></label>
+                <textarea id="pec-notes" className="form-textarea" rows={3} value={editPec.notes} onChange={e => setEditPec({ ...editPec, notes: e.target.value })}
+                  placeholder={editPec.nextStatut === 'refusee' ? t('insurers.notes_refused') : editPec.nextStatut === 'payee' ? t('insurers.notes_paid') : ''} />
               </div>
             </div>
             <div className="modal-footer">
-              <button className="btn-secondary" onClick={() => setEditPec(null)}>Annuler</button>
-              <button className="btn-primary" onClick={submitChangeStatut}>Confirmer</button>
+              <button className="btn-secondary" onClick={() => setEditPec(null)}>{t('common.cancel')}</button>
+              <button className={editPec.nextStatut === 'refusee' ? 'btn-danger' : 'btn-primary'} onClick={submitChangeStatut} disabled={saving}>{saving ? t('common.saving') : t('common.confirm')}</button>
             </div>
           </div>
         </div>
       )}
-
     </div>
   );
 }

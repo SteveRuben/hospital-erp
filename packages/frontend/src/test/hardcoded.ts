@@ -1,6 +1,6 @@
 /** Detector for hard-coded visible strings in TSX (used by i18n.test.ts). */
 // Units and symbols that read the same in every language.
-const UNIVERSAL = new Set(['kg', 'cm', 'mmHg', 'bpm', '°C', '%', 'SpO2', 'SpO2 (%)', 'IMC', 'BMI', 'OK', 'ID', 'F CFA', 'Hospital ERP', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
+const UNIVERSAL = new Set(['kg', 'cm', 'mmHg', 'bpm', '°C', '%', 'SpO2', 'SpO2 (%)', 'IMC', 'BMI', 'OK', 'ID', 'F CFA', 'Hospital ERP', 'Argon2id', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
 
 /** Hard-coded visible strings in a TSX source, as `line: text`. */
 export function hardCoded(source: string): string[] {
@@ -13,6 +13,8 @@ export function hardCoded(source: string): string[] {
   const push = (i: number, s: string) => {
     const txt = s.replace(/\$\{[^}]*\}/g, ' ').trim(); // template holes are code
     if (!/[A-Za-zÀ-ÿ]{2,}/.test(txt) || UNIVERSAL.has(txt)) return;
+    // Upper-case codes (EXM-GLY, TEMP, XOF) read the same in every language.
+    if (/^[A-Z0-9][A-Z0-9_/-]*$/.test(txt)) return;
     // Code that happens to sit between ">" and "<" (comparisons, generics).
     if (/^[([.=,;:!]/.test(txt) || /&&|\|\||=>|===|!==|\?\s*'/.test(txt)) return;
     out.push(`${lineOf(i)}: ${txt}`);

@@ -29,7 +29,9 @@ export interface Facility {
   telephone?: string | null;
   email?: string | null;
   actif: boolean;
-  created_at: string;
+  /** Prisma sends camelCase createdAt; created_at kept for older callers. */
+  createdAt?: string;
+  created_at?: string;
   children?: Facility[];
   branches?: Facility[];
   parent?: { id: number; nom: string } | null;
