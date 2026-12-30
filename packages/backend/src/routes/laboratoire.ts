@@ -402,6 +402,23 @@ router.delete('/:id', authenticate, authorize('admin'), async (req: AuthRequest,
 
 // === Pièces jointes ===
 
+// Contenu d'un fichier : même contrôle que la liste. Les fichiers étaient
+// servis par /uploads/examens sans aucune connexion.
+router.get('/:id/fichiers/:fichierId/contenu', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const examen = await prisma.examen.findUnique({ where: { id: Number(req.params.id) }, select: { patientId: true } });
+    if (!examen) { res.status(404).json({ error: 'Examen non trouvé' }); return; }
+    if (!(await canAccessPatient(req.user!, examen.patientId))) { res.status(403).json({ error: 'Accès refusé' }); return; }
+    const fichier = await prisma.examenFichier.findFirst({ where: { id: Number(req.params.fichierId), examenId: Number(req.params.id) } });
+    if (!fichier) { res.status(404).json({ error: 'Fichier non trouvé' }); return; }
+    const filePath = path.join(examenFichierDir, path.basename(fichier.fichierUrl));
+    if (!fs.existsSync(filePath)) { res.status(404).json({ error: 'Fichier non trouvé' }); return; }
+    if (fichier.fichierType) res.type(fichier.fichierType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(filePath);
+  } catch (err) { console.error('[LABO] file content failed:', err); res.status(500).json({ error: 'Erreur serveur' }); }
+});
+
 // List : tout utilisateur ayant accès au patient peut voir les fichiers.
 router.get('/:id/fichiers', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {

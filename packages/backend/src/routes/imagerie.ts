@@ -8,6 +8,7 @@ import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { validate, createImagerieSchema } from '../middleware/validation.js';
 import { requirePatientAccess } from '../middleware/patient-access.js';
 import { requireResourceAccess } from '../middleware/resource-access.js';
+import { canAccessPatient } from '../services/access-control.js';
 import { billImagerie } from '../services/billing.js';
 import { validateUpload, IMAGERIE_MIMES } from '../middleware/upload-validation.js';
 
@@ -42,6 +43,16 @@ router.get('/:patientId', authenticate, requirePatientAccess, async (req: AuthRe
     const medMap = new Map(medecins.map(m => [m.id, m]));
     const mapped = rows.map(r => ({
       ...r,
+      // The imaging page reads snake_case: with camelCase only, no image
+      // ever rendered and every date showed "Invalid Date".
+      patient_id: r.patientId,
+      medecin_id: r.medecinId,
+      type_examen: r.typeExamen,
+      date_examen: r.dateExamen,
+      fichier_url: r.fichierUrl,
+      fichier_nom: r.fichierNom,
+      fichier_type: r.fichierType,
+      created_at: r.createdAt,
       medecin_nom: r.medecinId != null ? (medMap.get(r.medecinId)?.nom ?? null) : null,
       medecin_prenom: r.medecinId != null ? (medMap.get(r.medecinId)?.prenom ?? null) : null,
     }));
@@ -80,11 +91,20 @@ router.post('/', authenticate, authorize('admin', 'medecin'), upload.single('fil
   } catch (err) { console.error(err); res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
-// Serve uploaded file
-router.get('/file/:filename', authenticate, (req: AuthRequest, res: Response): void => {
-  const filePath = path.join(uploadDir, req.params.filename);
-  if (!fs.existsSync(filePath)) { res.status(404).json({ error: 'Fichier non trouvé' }); return; }
-  res.sendFile(filePath);
+// Serve an image's file to a user who may see the patient. Replaces
+// /file/:filename, which joined a URL-decoded name onto the folder
+// ("..%2F" reached files outside it) and checked nothing but the login.
+router.get('/:id/contenu', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const image = await prisma.imagerie.findUnique({ where: { id: Number(req.params.id) } });
+    if (!image) { res.status(404).json({ error: 'Image non trouvée' }); return; }
+    if (image.patientId == null || !(await canAccessPatient(req.user!, image.patientId))) { res.status(403).json({ error: 'Accès refusé' }); return; }
+    const filePath = path.join(uploadDir, path.basename(image.fichierUrl ?? ''));
+    if (!image.fichierUrl || !fs.existsSync(filePath)) { res.status(404).json({ error: 'Fichier non trouvé' }); return; }
+    if (image.fichierType) res.type(image.fichierType);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(filePath);
+  } catch (err) { console.error(err); res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
 // Delete image

@@ -1,7 +1,7 @@
 /**
  * UI refresh — before/after screenshots of the pages a refresh pass touches.
  *
- *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse E2E_USER=admin E2E_PASS=... \
+ *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse|clinique E2E_USER=admin E2E_PASS=... \
  *     npx playwright test e2e/ui-refresh.spec.ts
  *
  * Writes ui-shots/<UI_SHOTS>/<page>-<desktop|mobile|desktop-pt>.png
@@ -79,6 +79,25 @@ const PASSES: Record<string, ShotPage[]> = {
     { name: 'pharmacie', path: '/app/pharmacie', auth: true },
     { name: 'pharmacie-stock', path: '/app/pharmacie', auth: true, action: async (page) => { await page.locator('.tabs .tab-item').nth(1).click(); await page.waitForLoadState('networkidle'); } },
     { name: 'pharmacie-alertes', path: '/app/pharmacie', auth: true, action: async (page) => { await page.locator('.tabs .tab-item').nth(4).click(); await page.waitForLoadState('networkidle'); } },
+  ],
+  // Pass 5a: the remaining clinical pages, plus the medicine and price forms
+  // left over from the cash desk pass.
+  clinique: [
+    { name: 'garde', path: '/app/garde', auth: true },
+    { name: 'imagerie', path: '/app/imagerie', auth: true },
+    { name: 'lits', path: '/app/lits', auth: true },
+    { name: 'admission-form', path: '/app/lits/admission', auth: true },
+    { name: 'visites', path: '/app/visites', auth: true },
+    { name: 'orders', path: '/app/orders', auth: true },
+    { name: 'programmes', path: '/app/programmes', auth: true },
+    { name: 'medecins', path: '/app/medecins', auth: true },
+    { name: 'medecin-form', path: '/app/medecins/nouveau', auth: true },
+    { name: 'agenda-medecin', path: '/app/medecins/1/agenda', auth: true },
+    { name: 'listes-patients', path: '/app/listes-patients', auth: true },
+    { name: 'recherche', path: '/app/recherche?q=Mbarga', auth: true },
+    { name: 'patient-merge', path: '/app/patient-merge', auth: true },
+    { name: 'medicament-form', path: '/app/pharmacie/nouveau', auth: true },
+    { name: 'tarif-form', path: '/app/facturation/tarifs/nouveau', auth: true },
   ],
 };
 const PASS_NAME = process.env.UI_PASS || 'reception';

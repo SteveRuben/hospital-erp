@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { intlLocale } from '../i18n';
+import { StatusBadge } from '../components/StatusBadge';
+import { intlLocale, t } from '../i18n';
 
 interface GardeData {
   user: { id: number; role: string };
@@ -14,6 +15,9 @@ interface GardeData {
   examens_urgents: Array<{ id: number; type_examen: string; statut: string; date_examen: string; patient_id: number; patient_nom: string; patient_prenom: string }>;
 }
 
+const EXIT_TONE: Record<string, 'urgent' | 'waiting' | 'neutral'> = { deces: 'urgent', transfere: 'waiting', sortie: 'neutral' };
+const WINDOWS = [12, 24, 72, 168];
+
 /**
  * Prise de garde — dashboard du médecin au début de service. Montre
  * en un coup d'œil : ses patients actifs, les résultats labo validés
@@ -21,11 +25,9 @@ interface GardeData {
  * sorties d'hospi dans son unité, les examens urgents en attente.
  *
  * Lookback ajustable : un médecin qui revient de vacances passe à 168h
- * (7 jours) via le bouton « 7 jours ». Un médecin de garde matinale
- * passe à 12h pour ne voir que la nuit.
+ * (7 jours). Un médecin de garde matinale passe à 12h pour ne voir que la nuit.
  */
 export default function Garde() {
-  const navigate = useNavigate();
   const [data, setData] = useState<GardeData | null>(null);
   const [hours, setHours] = useState(24);
   const [loading, setLoading] = useState(true);
@@ -39,129 +41,134 @@ export default function Garde() {
   }, [hours]);
 
   if (loading && !data) return <div className="loading"><div className="spinner"></div></div>;
-  if (!data) return <div className="table-empty">Erreur de chargement</div>;
+  if (!data) return <div className="table-empty">{t('common.load_error')}</div>;
+
+  const name = (p: { patient_prenom: string; patient_nom: string }) => `${p.patient_prenom} ${p.patient_nom}`;
+  const day = (v: string) => new Date(v).toLocaleDateString(intlLocale());
+  const windowLabel = (h: number) => (h < 24 ? t('garde.hours', { n: h }) : t('garde.days', { n: h / 24 }));
+  const alertCount = data.alertes_actives.length;
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Prise de garde</span></nav>
+      <nav className="breadcrumb"><a href="/app">{t('common.home')}</a><span className="breadcrumb-separator">/</span><span>{t('garde.title')}</span></nav>
       <div className="page-header">
-        <h1 className="page-title">Prise de garde</h1>
-        <div className="d-flex gap-1" role="group" aria-label="Fenêtre de regard">
-          {[12, 24, 72, 168].map(h => (
-            <button key={h} className={`btn-sm ${hours === h ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setHours(h)}>
-              {h < 24 ? `${h}h` : `${h / 24}j`}
+        <h1 className="page-title">{t('garde.title')}</h1>
+        <div className="d-flex gap-1" role="group" aria-label={t('garde.window')}>
+          {WINDOWS.map(h => (
+            <button key={h} aria-pressed={hours === h} className={`btn-sm ${hours === h ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setHours(h)}>
+              {windowLabel(h)}
             </button>
           ))}
         </div>
       </div>
 
-      <p className="text-muted" style={{ fontSize: '0.8125rem', marginBottom: '1rem' }}>
-        Activité depuis le {new Date(data.since).toLocaleString(intlLocale())} ({data.window_hours}h).
+      <p className="text-muted page-intro mb-2">
+        {t('garde.since', { date: new Date(data.since).toLocaleString(intlLocale()), n: data.window_hours })}
       </p>
 
       <div className="grid-3 mb-3">
         <div className="tile stat-tile">
           <div className="stat-value">{data.patients_actifs.length}</div>
-          <div className="stat-label">Patients sous votre responsabilité</div>
+          <div className="stat-label">{t('garde.stat.patients')}</div>
         </div>
         <div className="tile stat-tile">
           <div className="stat-value text-info">{data.labs_valides.length}</div>
-          <div className="stat-label">Résultats labo validés</div>
+          <div className="stat-label">{t('garde.stat.results')}</div>
         </div>
         <div className="tile stat-tile">
-          <div className={`stat-value ${data.alertes_actives.length > 0 ? 'text-danger' : ''}`}>{data.alertes_actives.length}</div>
-          <div className="stat-label">Alertes actives</div>
+          <div className={`stat-value ${alertCount > 0 ? 'text-danger' : ''}`}>{alertCount}</div>
+          <div className="stat-label">{t('garde.stat.alerts')}</div>
         </div>
       </div>
 
       {data.examens_urgents.length > 0 && (
-        <div className="tile mb-3" style={{ padding: '1rem', borderLeft: '4px solid var(--cds-support-error)' }}>
-          <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.5rem' }}>
-            <i className="bi bi-exclamation-octagon-fill text-danger"></i> Examens urgents en attente
-          </h3>
-          <table className="data-table" style={{ fontSize: '0.8125rem' }}>
-            <thead><tr><th>Patient</th><th>Examen</th><th>Statut</th><th>Date</th></tr></thead>
+        <section className="tile tile-padded tile-urgent mb-3">
+          <h2 className="section-subtitle"><i className="bi bi-exclamation-octagon-fill text-danger"></i> {t('garde.urgent_tests')}</h2>
+          <table className="data-table">
+            <thead><tr><th>{t('common.patient')}</th><th>{t('garde.test')}</th><th>{t('common.status')}</th><th>{t('common.date')}</th></tr></thead>
             <tbody>
               {data.examens_urgents.map(e => (
-                <tr key={e.id} onClick={() => navigate(`/app/patients/${e.patient_id}#examens`)} style={{ cursor: 'pointer' }}>
-                  <td className="fw-600">{e.patient_prenom} {e.patient_nom}</td>
+                <tr key={e.id}>
+                  <td className="fw-600"><Link to={`/app/patients/${e.patient_id}#examens`}>{name(e)}</Link></td>
                   <td>{e.type_examen}</td>
-                  <td><span className="tag tag-gray">{e.statut}</span></td>
-                  <td>{new Date(e.date_examen).toLocaleDateString(intlLocale())}</td>
+                  <td><StatusBadge tone="waiting">{t(`lab.status.${e.statut}`)}</StatusBadge></td>
+                  <td>{day(e.date_examen)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
 
-      {data.alertes_actives.length > 0 && (
-        <div className="tile mb-3" style={{ padding: '1rem' }}>
-          <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.5rem' }}>Alertes patients</h3>
+      {alertCount > 0 && (
+        <section className="tile tile-padded mb-3">
+          <h2 className="section-subtitle">{t('garde.patient_alerts')}</h2>
           {data.alertes_actives.map(a => (
             <div key={a.id} className={`notification notification-${a.severite === 'critical' || a.severite === 'danger' ? 'error' : 'warning'} mb-1`}>
               <i className="bi bi-bell-fill"></i>
-              <div>
-                <strong>{a.patient_prenom} {a.patient_nom}</strong>
-                <span className="text-muted" style={{ marginLeft: '0.375rem', fontSize: '0.75rem' }}>{a.type_alerte}</span>
-                <div style={{ fontSize: '0.8125rem' }}>{a.message}</div>
+              <div className="notice-body">
+                <strong>{name(a)}</strong>
+                {a.type_alerte && <span className="text-muted text-small notice-time">{a.type_alerte}</span>}
+                <div className="notice-detail">{a.message}</div>
               </div>
-              <button className="btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => navigate(`/app/patients/${a.patient_id}`)}>Ouvrir</button>
+              <Link className="btn-ghost btn-sm" to={`/app/patients/${a.patient_id}`}>{t('garde.open')}</Link>
             </div>
           ))}
-        </div>
+        </section>
       )}
 
       <div className="grid-2 mb-3">
-        <div className="tile" style={{ padding: '1rem' }}>
-          <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.5rem' }}>Résultats labo</h3>
+        <section className="tile tile-padded">
+          <h2 className="section-subtitle">{t('garde.results')}</h2>
           {data.labs_valides.length === 0 ? (
-            <p className="text-muted" style={{ fontSize: '0.8125rem' }}>Aucun résultat dans la fenêtre.</p>
+            <p className="text-muted text-small">{t('garde.no_results')}</p>
           ) : (
-            data.labs_valides.map(l => (
-              <div key={l.id} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--cds-ui-03)', cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${l.patient_id}#examens`)}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                  <span className="fw-600">{l.patient_prenom} {l.patient_nom}</span>
-                  <span className="text-muted" style={{ fontSize: '0.6875rem' }}>{new Date(l.date_examen).toLocaleDateString(intlLocale())}</span>
-                </div>
-                <div className="text-muted" style={{ fontSize: '0.75rem' }}>{l.type_examen}</div>
-                {l.resultat && <div style={{ fontSize: '0.75rem', marginTop: '0.125rem' }}>{l.resultat.substring(0, 120)}{l.resultat.length > 120 ? '…' : ''}</div>}
-              </div>
-            ))
+            <ul className="feed-list">
+              {data.labs_valides.map(l => (
+                <li key={l.id}>
+                  <div className="feed-head">
+                    <Link className="fw-600" to={`/app/patients/${l.patient_id}#examens`}>{name(l)}</Link>
+                    <span className="text-muted text-small">{day(l.date_examen)}</span>
+                  </div>
+                  <div className="text-muted text-small">{l.type_examen}</div>
+                  {l.resultat && <div className="text-small">{l.resultat.length > 120 ? `${l.resultat.substring(0, 120)}…` : l.resultat}</div>}
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </section>
 
-        <div className="tile" style={{ padding: '1rem' }}>
-          <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.5rem' }}>Mouvements unité</h3>
+        <section className="tile tile-padded">
+          <h2 className="section-subtitle">{t('garde.unit_moves')}</h2>
           {data.hospitalisations_sorties.length === 0 ? (
-            <p className="text-muted" style={{ fontSize: '0.8125rem' }}>Aucun mouvement dans la fenêtre.</p>
+            <p className="text-muted text-small">{t('garde.no_moves')}</p>
           ) : (
-            data.hospitalisations_sorties.map(h => (
-              <div key={h.id} style={{ padding: '0.5rem 0', borderBottom: '1px solid var(--cds-ui-03)', cursor: 'pointer' }} onClick={() => navigate(`/app/patients/${h.patient_id}`)}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem' }}>
-                  <span className="fw-600">{h.patient_prenom} {h.patient_nom}</span>
-                  <span className={`tag ${h.statut === 'deces' ? 'tag-red' : h.statut === 'transfere' ? 'tag-orange' : 'tag-gray'}`} style={{ fontSize: '0.625rem' }}>{h.statut}</span>
-                </div>
-                <div className="text-muted" style={{ fontSize: '0.6875rem' }}>
-                  {h.date_sortie ? new Date(h.date_sortie).toLocaleString(intlLocale()) : ''}
-                </div>
-              </div>
-            ))
+            <ul className="feed-list">
+              {data.hospitalisations_sorties.map(h => (
+                <li key={h.id}>
+                  <div className="feed-head">
+                    <Link className="fw-600" to={`/app/patients/${h.patient_id}`}>{name(h)}</Link>
+                    <StatusBadge tone={EXIT_TONE[h.statut] ?? 'neutral'}>{t(`garde.exit.${h.statut}`)}</StatusBadge>
+                  </div>
+                  {h.date_sortie && <div className="text-muted text-small">{new Date(h.date_sortie).toLocaleString(intlLocale())}</div>}
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </section>
       </div>
 
-      <div className="tile" style={{ padding: '1rem' }}>
-        <h3 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '0.5rem' }}>Mes patients</h3>
+      <section className="tile tile-padded">
+        <h2 className="section-subtitle">{t('garde.my_patients')}</h2>
         {data.patients_actifs.length === 0 ? (
-          <p className="text-muted" style={{ fontSize: '0.8125rem' }}>Aucun patient attribué actuellement.</p>
+          <p className="text-muted text-small">{t('garde.no_patients')}</p>
         ) : (
-          <table className="data-table" style={{ fontSize: '0.8125rem' }}>
-            <thead><tr><th>Patient</th><th>Référence</th><th>Téléphone</th></tr></thead>
+          <table className="data-table">
+            <thead><tr><th>{t('common.patient')}</th><th>{t('garde.reference')}</th><th>{t('billing.phone')}</th></tr></thead>
             <tbody>
               {data.patients_actifs.map(p => (
-                <tr key={p.id} onClick={() => navigate(`/app/patients/${p.id}`)} style={{ cursor: 'pointer' }}>
-                  <td className="fw-600">{p.prenom} {p.nom}</td>
+                <tr key={p.id}>
+                  <td className="fw-600"><Link to={`/app/patients/${p.id}`}>{p.prenom} {p.nom}</Link></td>
                   <td className="text-muted">{p.referenceId || '-'}</td>
                   <td>{p.telephone || '-'}</td>
                 </tr>
@@ -169,7 +176,7 @@ export default function Garde() {
             </tbody>
           </table>
         )}
-      </div>
+      </section>
     </div>
   );
 }

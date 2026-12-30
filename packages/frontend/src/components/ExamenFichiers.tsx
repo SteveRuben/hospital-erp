@@ -5,6 +5,7 @@ import {
 } from '../services/api';
 import { useConfirm } from './ConfirmDialog';
 import { intlLocale, t } from '../i18n';
+import { labFilePath, openPatientFile } from '../lib/patientFiles';
 
 interface Props {
   examenId: number;
@@ -45,6 +46,12 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { void load(); }, [examenId]);
+
+  // Files are served only to users who may see the patient (no public /uploads link).
+  const openFile = (fichierId: number) => {
+    setErr(null);
+    openPatientFile(labFilePath(examenId, fichierId)).catch(() => setErr(t('files.open_error')));
+  };
 
   const load = async () => {
     setLoading(true); setErr(null);
@@ -110,9 +117,9 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
               {files.map(f => (
                 <div key={f.id} className="files-compact-row">
                   <i className={`bi ${iconForType(f.fichier_type, f.fichier_nom)}`}></i>
-                  <a href={f.fichier_url} target="_blank" rel="noopener noreferrer" className="cell-truncate" title={f.fichier_nom}>
+                  <button type="button" className="link-button cell-truncate" onClick={() => openFile(f.id)} title={f.fichier_nom}>
                     {f.fichier_nom}
-                  </a>
+                  </button>
                   <span className="text-muted">{fmtSize(f.fichier_taille)}</span>
                 </div>
               ))}
@@ -145,7 +152,7 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
                   <tr key={f.id}>
                     <td className="files-icon"><i className={`bi ${iconForType(f.fichier_type, f.fichier_nom)}`}></i></td>
                     <td>
-                      <a href={f.fichier_url} target="_blank" rel="noopener noreferrer">{f.fichier_nom}</a>
+                      <button type="button" className="link-button" onClick={() => openFile(f.id)}>{f.fichier_nom}</button>
                     </td>
                     <td className="text-muted">{fmtSize(f.fichier_taille)}</td>
                     <td className="text-muted">{new Date(f.created_at).toLocaleString(intlLocale())}</td>
