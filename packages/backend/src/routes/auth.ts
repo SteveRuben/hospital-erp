@@ -311,9 +311,32 @@ router.post('/dismiss-onboarding', authenticate, async (req: AuthRequest, res: R
 });
 
 // Create user (admin only)
+// --- Tenant boundary for user administration -------------------------------
+// A facility admin must never reach tenant level. Before this guard an admin
+// could create a super_admin, promote anyone (themselves included), or reset
+// the password of / impersonate a super_admin — impersonation returned a
+// super_admin token outright. Only a super_admin grants or touches that role.
+const USER_ROLES = ['admin', 'medecin', 'comptable', 'laborantin', 'reception', 'pharmacien', 'infirmier', 'super_admin', 'chef_pole'] as const;
+
+/** Sends 403 and returns true when the caller may not act on this account. */
+async function denySuperAdminTarget(req: AuthRequest, res: Response, targetId: number): Promise<boolean> {
+  if (req.user!.role === 'super_admin') return false;
+  const target = await prisma.user.findUnique({ where: { id: targetId }, select: { role: true } });
+  if (target?.role === 'super_admin') {
+    console.warn(`[SECURITY] ${req.user!.username} (${req.user!.role}) tried to act on super_admin account #${targetId} via ${req.method} ${req.originalUrl}`);
+    res.status(403).json({ error: 'Seul un super administrateur peut gérer ce compte' });
+    return true;
+  }
+  return false;
+}
+
 router.post('/users', authenticate, authorize('admin', 'super_admin'), validate(createUserSchema), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { username, password, role, nom, prenom, telephone, facility_id } = req.body;
+    if (role === 'super_admin' && req.user!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Seul un super administrateur peut créer ce rôle' });
+      return;
+    }
 
     const passwordCheck = validatePassword(password);
     if (!passwordCheck.valid) {
@@ -476,6 +499,7 @@ router.get('/users', authenticate, authorize('admin'), async (_req: Request, res
 router.post('/users/:id/reset-password', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = Number(req.params.id);
+    if (await denySuperAdminTarget(req, res, id)) return;
     if (id === req.user!.id) { res.status(400).json({ error: 'Utilisez /change-password pour votre propre compte' }); return; }
     const { new_password } = req.body as { new_password?: string };
     if (!new_password || typeof new_password !== 'string') { res.status(400).json({ error: 'new_password requis' }); return; }
@@ -511,6 +535,7 @@ router.post('/users/:id/reset-password', authenticate, authorize('admin'), async
 router.post('/users/:id/suspend', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = Number(req.params.id);
+    if (await denySuperAdminTarget(req, res, id)) return;
     if (id === req.user!.id) { res.status(400).json({ error: 'Vous ne pouvez pas suspendre votre propre compte' }); return; }
 
     const target = await prisma.user.findUnique({ where: { id }, select: { username: true, suspended: true } });
@@ -537,6 +562,7 @@ router.post('/users/:id/suspend', authenticate, authorize('admin'), async (req: 
 router.post('/users/:id/unsuspend', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = Number(req.params.id);
+    if (await denySuperAdminTarget(req, res, id)) return;
     const target = await prisma.user.findUnique({ where: { id }, select: { username: true, suspended: true } });
     if (!target) { res.status(404).json({ error: 'Utilisateur non trouvé' }); return; }
     if (!target.suspended) { res.status(400).json({ error: 'Compte non suspendu' }); return; }
@@ -608,6 +634,16 @@ router.put('/users/:id', authenticate, authorize('admin'), async (req: AuthReque
       suppleant_user_id?: number | string | null;
     };
 
+    if (role !== undefined && !(USER_ROLES as readonly string[]).includes(role)) {
+      res.status(400).json({ error: 'Rôle inconnu' });
+      return;
+    }
+    if (role === 'super_admin' && req.user!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Seul un super administrateur peut attribuer ce rôle' });
+      return;
+    }
+    if (await denySuperAdminTarget(req, res, id)) return;
+
     const before = await prisma.user.findUnique({
       where: { id },
       select: { nom: true, prenom: true, telephone: true, role: true, specialite: true, serviceId: true, suppleantUserId: true },
@@ -673,6 +709,7 @@ router.put('/users/:id', authenticate, authorize('admin'), async (req: AuthReque
 router.delete('/users/:id', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const id = Number(req.params.id);
+    if (await denySuperAdminTarget(req, res, id)) return;
     try {
       const deleted = await prisma.user.delete({ where: { id }, select: { id: true, username: true } });
       await logAudit({ userId: req.user!.id, action: 'delete', tableName: 'users', recordId: id, details: `Deleted user ${deleted.username}` });
@@ -686,6 +723,7 @@ router.delete('/users/:id', authenticate, authorize('admin'), async (req: AuthRe
 // Impersonate user (admin only)
 router.post('/impersonate/:id', authenticate, authorize('admin'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
+    if (await denySuperAdminTarget(req, res, Number(req.params.id))) return;
     const target = await prisma.user.findUnique({
       where: { id: Number(req.params.id) },
       select: { id: true, username: true, role: true, nom: true, prenom: true, facilityId: true },
