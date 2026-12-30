@@ -32,6 +32,20 @@ function toMedicamentDTO(m: NonNullable<MedicamentRow>) {
 }
 
 // === MEDICAMENTS ===
+// The pharmacy page reads snake_case; stock rows come from Prisma in
+// camelCase, so the minimum level and expiry date never showed and a low lot
+// was never highlighted. Sent alongside the camelCase fields.
+function stockSnake(s: { medicamentId: number | null; dateExpiration: Date | null; quantiteMin: number; prixAchat: unknown; dateEntree: Date; createdAt: Date }) {
+  return {
+    medicament_id: s.medicamentId,
+    date_expiration: s.dateExpiration,
+    quantite_min: s.quantiteMin,
+    prix_achat: s.prixAchat,
+    date_entree: s.dateEntree,
+    created_at: s.createdAt,
+  };
+}
+
 router.get('/medicaments', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { search, categorie } = req.query;
@@ -130,6 +144,11 @@ router.get('/dispensations', authenticate, async (_req: AuthRequest, res: Respon
     const userMap = new Map(users.map(u => [u.id, u]));
     const mapped = rows.map(d => ({
       ...d,
+      // The pharmacy page reads snake_case (it showed "Invalid Date" and no quantity).
+      patient_id: d.patientId,
+      medicament_id: d.medicamentId,
+      quantite_delivree: d.quantiteDelivree,
+      date_dispensation: d.dateDispensation,
       patient_nom: d.patientId != null ? (patientMap.get(d.patientId)?.nom ?? null) : null,
       patient_prenom: d.patientId != null ? (patientMap.get(d.patientId)?.prenom ?? null) : null,
       medicament_nom: d.medicamentId != null ? (medMap.get(d.medicamentId)?.nom ?? null) : null,
@@ -152,6 +171,7 @@ router.get('/stock', authenticate, async (_req: AuthRequest, res: Response): Pro
     // Sort by medicament nom then date_expiration (replicating SQL "ORDER BY m.nom, s.date_expiration")
     const mapped = rows.map(s => ({
       ...s,
+      ...stockSnake(s),
       medicament_nom: s.medicamentId != null ? (medMap.get(s.medicamentId)?.nom ?? null) : null,
       forme: s.medicamentId != null ? (medMap.get(s.medicamentId)?.forme ?? null) : null,
       dci: s.medicamentId != null ? (medMap.get(s.medicamentId)?.dci ?? null) : null,
@@ -493,6 +513,7 @@ router.get('/alertes', authenticate, async (_req: AuthRequest, res: Response): P
 
     const withName = (s: typeof allStock[number]) => ({
       ...s,
+      ...stockSnake(s),
       medicament_nom: s.medicamentId != null ? (medMap.get(s.medicamentId) ?? null) : null,
     });
 

@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { createVitalSchema, createAllergieSchema, createFileAttenteSchema, createRendezVousSchema } from '../middleware/validation.js';
+import { createVitalSchema, createAllergieSchema, createFileAttenteSchema, createRendezVousSchema, createRecetteSchema } from '../middleware/validation.js';
 import { canTransition, assertTransition, WorkflowError } from '../services/workflow.js';
 
 describe('numeric() — coercition des nombres (createVitalSchema)', () => {
@@ -143,5 +143,15 @@ describe('createRendezVousSchema priorite', () => {
 
   it('rejects an unknown priorite', () => {
     expect(createRendezVousSchema.safeParse({ ...base, priorite: 'vitale' }).success).toBe(false);
+  });
+});
+
+describe('createRecetteSchema mode_paiement', () => {
+  it.each(['especes', 'mobile_money', 'carte', 'virement', 'assurance'])('accepts the payment mode offered by the form: %s', (mode) => {
+    const r = createRecetteSchema.safeParse({ type_acte: 'CONSULTATION', montant: 5000, mode_paiement: mode });
+    expect(r.success).toBe(true);
+  });
+  it('rejects an unknown mode', () => {
+    expect(createRecetteSchema.safeParse({ type_acte: 'X', montant: 1, mode_paiement: 'cheque_en_bois' }).success).toBe(false);
   });
 });

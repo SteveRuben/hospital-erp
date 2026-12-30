@@ -1,7 +1,7 @@
 /**
  * UI refresh — before/after screenshots of the pages a refresh pass touches.
  *
- *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab E2E_USER=admin E2E_PASS=... \
+ *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse E2E_USER=admin E2E_PASS=... \
  *     npx playwright test e2e/ui-refresh.spec.ts
  *
  * Writes ui-shots/<UI_SHOTS>/<page>-<desktop|mobile|desktop-pt>.png
@@ -65,6 +65,20 @@ const PASSES: Record<string, ShotPage[]> = {
     },
     { name: 'examen-form', path: '/app/laboratoire/nouveau', auth: true },
     { name: 'examen-form-edit', path: '/app/laboratoire/:labExam/modifier', auth: true },
+  ],
+  caisse: [
+    { name: 'facturation', path: '/app/facturation', auth: true },
+    { name: 'facturation-factures', path: '/app/facturation', auth: true, action: async (page) => { await page.locator('.tabs .tab-item').nth(1).click(); await page.waitForLoadState('networkidle'); } },
+    {
+      name: 'facturation-detail', path: '/app/facturation', auth: true,
+      action: async (page) => { await page.locator('.tabs .tab-item').nth(1).click(); await page.waitForLoadState('networkidle'); await page.locator('tbody tr').first().click(); await page.waitForLoadState('networkidle'); },
+    },
+    { name: 'facture-form', path: '/app/facturation/factures/nouvelle', auth: true },
+    { name: 'finances', path: '/app/finances', auth: true },
+    { name: 'finances-sorties', path: '/app/finances', auth: true, action: async (page) => { await page.locator('.tabs .tab-item').nth(2).click(); await page.waitForLoadState('networkidle'); } },
+    { name: 'pharmacie', path: '/app/pharmacie', auth: true },
+    { name: 'pharmacie-stock', path: '/app/pharmacie', auth: true, action: async (page) => { await page.locator('.tabs .tab-item').nth(1).click(); await page.waitForLoadState('networkidle'); } },
+    { name: 'pharmacie-alertes', path: '/app/pharmacie', auth: true, action: async (page) => { await page.locator('.tabs .tab-item').nth(4).click(); await page.waitForLoadState('networkidle'); } },
   ],
 };
 const PASS_NAME = process.env.UI_PASS || 'reception';
@@ -195,6 +209,42 @@ async function seedLabData(token: string): Promise<number> {
   return (labExamId = withResult.id);
 }
 
+// Cash desk pass: a two-line invoice with one partial payment, one cash
+// entry, one expense, one cash withdrawal, and a medicine with a lot under
+// its minimum, created only if missing (keyed on the invoice notes and the
+// medicine name).
+let caisseSeeded = false;
+async function seedCaisseData(token: string): Promise<void> {
+  if (caisseSeeded) return;
+  const H = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const rows = (x: any) => (Array.isArray(x) ? x : x.data ?? []);
+  const call = async (method: string, url: string, body?: object) => {
+    const r = await fetch(`${BASE_URL}${url}`, { method, headers: H, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) throw new Error(`Seeding ${method} ${url} failed: ${r.status} ${await r.text()}`);
+    return r.json();
+  };
+  const pid = await longNamePatientId(token);
+  const factures = rows(await call('GET', '/api/facturation/factures'));
+  if (!factures.some((f: any) => f.notes === 'UI seed')) {
+    const f = await call('POST', '/api/facturation/factures', { patient_id: pid, notes: 'UI seed', lignes: [
+      { libelle: 'Consultation de médecine générale', quantite: 1, prix_unitaire: 5000 },
+      { libelle: 'Goutte épaisse', quantite: 2, prix_unitaire: 2500 }] });
+    await call('POST', '/api/facturation/paiements', { facture_id: f.id, montant: 4000, mode_paiement: 'mobile_money', reference: 'MM-2026-1229-0042' });
+    await call('POST', '/api/finances/recettes', { patient_id: pid, type_acte: 'CONSULTATION', montant: 5000, mode_paiement: 'especes', description: 'UI seed' });
+    await call('POST', '/api/finances/depenses', { type_depense: 'CONSO_MED', nature: 'Gants et compresses', montant: 12000, fournisseur: 'Pharmacie centrale de Douala' });
+    await call('POST', '/api/finances/sorties-fonds', { montant: 3000, motif: 'Achat carburant ambulance', beneficiaire: 'Chauffeur de garde' });
+  }
+  const meds = rows(await call('GET', '/api/pharmacie/medicaments'));
+  if (!meds.some((m: any) => m.nom === 'Artéméther-luméfantrine 20/120 mg')) {
+    const m = await call('POST', '/api/pharmacie/medicaments', { nom: 'Artéméther-luméfantrine 20/120 mg', dci: 'Artemether + lumefantrine', forme: 'Comprimé', dosage_standard: '4 cp x 2/j pendant 3 j', categorie: 'Antipaludiques', prix_unitaire: 1500 });
+    const p = await call('POST', '/api/pharmacie/medicaments', { nom: 'Paracétamol 500 mg', dci: 'Paracétamol', forme: 'Comprimé', categorie: 'Antalgiques', prix_unitaire: 50 });
+    await call('POST', '/api/pharmacie/stock', { medicament_id: m.id, lot: 'AL-2405', quantite: 6, quantite_min: 20, date_expiration: '2027-01-15', fournisseur: 'CENAME' });
+    await call('POST', '/api/pharmacie/stock', { medicament_id: p.id, lot: 'PCM-118', quantite: 400, quantite_min: 100, date_expiration: '2028-06-30', fournisseur: 'CENAME' });
+    await call('POST', '/api/pharmacie/mouvements', { medicament_id: p.id, type_mouvement: 'sortie', quantite: 20, lot: 'PCM-118', motif: 'Service de pédiatrie' });
+  }
+  caisseSeeded = true;
+}
+
 function watchGoogleFonts(page: Page): string[] {
   const hits: string[] = [];
   page.on('request', (r) => {
@@ -234,6 +284,7 @@ for (const v of VARIANTS) {
         const labId = PASS_NAME === 'lab' ? await seedLabData((await getSession()).token) : null;
         const finalTarget = labId ? target.replace(':labExam', String(labId)) : target;
         if (PASS_NAME === 'consultation') await seedConsultationData((await getSession()).token);
+        if (PASS_NAME === 'caisse') await seedCaisseData((await getSession()).token);
         await page.goto(BASE_URL + finalTarget);
         await page.waitForLoadState('networkidle');
         if (p.action) await p.action(page);

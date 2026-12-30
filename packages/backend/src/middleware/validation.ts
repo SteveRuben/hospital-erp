@@ -97,7 +97,9 @@ export const createRecetteSchema = z.object({
   service_id: numeric(z.number().int().positive().optional().nullable()),
   type_acte: z.string().min(1).max(100).trim(),
   montant: numeric(z.number().positive().max(999999999)),
-  mode_paiement: emptyToNull(z.enum(['especes', 'mobile_money', 'carte']).optional().nullable()),
+  // Same modes as invoice payments: the cash-entry form offers the whole
+  // mode_paiement reference list, and 'virement'/'assurance' used to fail.
+  mode_paiement: emptyToNull(z.enum(['especes', 'mobile_money', 'carte', 'virement', 'assurance']).optional().nullable()),
   description: z.string().max(500).trim().optional().nullable(),
 });
 
