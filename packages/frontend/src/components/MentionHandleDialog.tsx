@@ -2,6 +2,7 @@ import { useState, useContext } from 'react';
 import { AuthContext } from '../App';
 import { useSnackbar } from './Snackbar';
 import { setMyMentionHandle } from '../services/api';
+import { t } from '../i18n';
 
 /**
  * Small modal where a user picks their custom @-handle.
@@ -27,10 +28,11 @@ export default function MentionHandleDialog({ onClose }: Props) {
   const [saving, setSaving] = useState(false);
   const HANDLE_RE = /^[a-zA-Z0-9._-]{2,50}$/;
 
-  const handleSave = async () => {
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
     const v = value.trim();
     if (v.length > 0 && !HANDLE_RE.test(v)) {
-      showSnackbar('2 à 50 caractères, lettres/chiffres/._- uniquement', 'warning');
+      showSnackbar(t('handle.invalid'), 'warning');
       return;
     }
     setSaving(true);
@@ -40,10 +42,10 @@ export default function MentionHandleDialog({ onClose }: Props) {
         const token = localStorage.getItem('token') || '';
         login({ ...user, mention_handle: data.mention_handle }, token);
       }
-      showSnackbar(data.mention_handle ? `@-handle défini : @${data.mention_handle}` : '@-handle retiré', 'success');
+      showSnackbar(data.mention_handle ? t('handle.set', { handle: data.mention_handle }) : t('handle.cleared'), 'success');
       onClose();
-    } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur', 'error');
+    } catch (err: unknown) {
+      showSnackbar((err as { response?: { data?: { error?: string } } })?.response?.data?.error || t('common.error'), 'error');
     } finally {
       setSaving(false);
     }
@@ -51,19 +53,16 @@ export default function MentionHandleDialog({ onClose }: Props) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-container" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>Mon @-handle</h3><button className="btn-icon" onClick={onClose}><i className="bi bi-x-lg"></i></button></div>
+      <form className="modal-container" role="dialog" aria-modal="true" aria-labelledby="handle-title" onClick={e => e.stopPropagation()} onSubmit={handleSave}>
+        <div className="modal-header"><h3 id="handle-title">{t('handle.title')}</h3><button type="button" className="btn-icon" onClick={onClose} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
         <div className="modal-body">
-          <p className="text-muted mb-2" style={{ fontSize: '0.8125rem' }}>
-            Définissez un raccourci court pour être mentionné facilement par vos collègues
-            (ex: <code>@kano</code> au lieu de <code>@{user?.username}</code>). Votre nom complet
-            reste affiché — le handle n'est qu'une commodité de frappe.
-          </p>
-          <div className="form-group">
-            <label className="form-label">Votre @-handle</label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-              <span style={{ color: 'var(--cds-text-secondary)', fontWeight: 600 }}>@</span>
+          <p className="text-muted text-sm mb-2">{t('handle.intro', { username: user?.username ?? '' })}</p>
+          <div className="form-group form-group-flush">
+            <label className="form-label" htmlFor="handle-input">{t('handle.label')}</label>
+            <div className="handle-input">
+              <span aria-hidden="true">@</span>
               <input
+                id="handle-input"
                 type="text"
                 className="form-input"
                 value={value}
@@ -73,16 +72,14 @@ export default function MentionHandleDialog({ onClose }: Props) {
                 autoFocus
               />
             </div>
-            <div className="text-muted" style={{ fontSize: '0.6875rem', marginTop: '0.25rem' }}>
-              Vide = utiliser <code>@{user?.username}</code> par défaut.
-            </div>
+            <div className="field-hint">{t('handle.empty_hint', { username: user?.username ?? '' })}</div>
           </div>
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose} disabled={saving}>Annuler</button>
-          <button className="btn-primary" onClick={handleSave} disabled={saving}>{saving ? '…' : 'Enregistrer'}</button>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>{t('common.cancel')}</button>
+          <button type="submit" className="btn-primary" disabled={saving}>{saving ? t('common.saving') : t('common.save')}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

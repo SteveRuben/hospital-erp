@@ -47,6 +47,8 @@ export const TRANSLATED_FILES = [
   'pages/PatientMerge.tsx',
   'pages/PharmacieMedicamentForm.tsx',
   'pages/TarifForm.tsx',
+  'pages/ChangePassword.tsx', 'pages/Profil.tsx', 'pages/Landing.tsx', 'pages/Portail.tsx', 'components/MfaDialog.tsx', 'components/MentionHandleDialog.tsx',
+  'pages/Rapports.tsx', 'pages/Chat.tsx', 'pages/Formulaires.tsx', 'pages/Documentation.tsx',
 ];
 
 describe('i18n dictionaries', () => {
