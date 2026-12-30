@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useContext } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { io, type Socket } from 'socket.io-client';
 import { AuthContext } from '../App';
 import { useSnackbar } from '../components/Snackbar';
@@ -11,13 +11,19 @@ import {
   createChannel, lookupUsers, getChannelReceipts,
   type ChatChannel, type ChatMessage, type UserLookup, type ChannelReceipt,
 } from '../services/api';
-import { intlLocale } from '../i18n';
+import { intlLocale, t } from '../i18n';
+import { withIncoming } from '../lib/chatIncoming';
 
 /**
  * Staff chat page. Channels in a left sidebar, messages in the main area,
  * input at the bottom. Socket.IO is the live transport; if it's down the
  * page still works through pure REST (manual refresh on focus).
+ * On a phone the list and the conversation take the screen in turn.
  */
+
+const CHANNEL_ICON: Record<string, string> = { dm: 'bi-person', service: 'bi-building', garde: 'bi-shield', custom: 'bi-hash' };
+const errorOf = (err: unknown, fallback: string) => (err as { response?: { data?: { error?: string } } })?.response?.data?.error || fallback;
+const roleName = (role: string) => { const k = `roles.${role}`; return t(k) === k ? role : t(k); };
 
 export default function Chat() {
   const { user } = useContext(AuthContext);
@@ -30,9 +36,16 @@ export default function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [receipts, setReceipts] = useState<ChannelReceipt[]>([]);
   const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
   const [showNewChannel, setShowNewChannel] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+  // The socket handlers are registered once; they read the open channel here,
+  // not from a stale closure (live messages never showed after switching).
+  const activeIdRef = useRef<number | null>(activeId);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
+
+  useEffect(() => { activeIdRef.current = activeId; }, [activeId]);
 
   const refreshChannels = useCallback(async () => {
     try { const { data } = await listMyChannels(); setChannels(data); }
@@ -41,38 +54,31 @@ export default function Chat() {
 
   // Initial channels load + URL sync
   useEffect(() => { refreshChannels(); }, [refreshChannels]);
-  useEffect(() => { if (channelIdParam) setActiveId(Number(channelIdParam)); }, [channelIdParam]);
+  useEffect(() => { setActiveId(channelIdParam ? Number(channelIdParam) : null); }, [channelIdParam]);
 
-  // Socket.IO setup. Single connection for the page; subscribe to whichever
-  // channel is currently active and unsub when it changes.
+  // Socket.IO setup. Single connection for the page.
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) return;
     const socket = io({ auth: { token }, path: '/socket.io', transports: ['websocket', 'polling'] });
     socketRef.current = socket;
+    // Rooms do not survive a reconnection: join the open channel again.
+    socket.on('connect', () => { if (activeIdRef.current) socket.emit('chat:subscribe', activeIdRef.current); });
     socket.on('chat_message', (m: ChatMessage) => {
-      // Only append if the message is for the channel currently open.
-      // Other channels' unread counts will refresh on the next channels poll.
-      setMessages(prev => (prev[0]?.channelId === m.channelId || prev.length === 0) && m.channelId === activeId ? [m, ...prev] : prev);
-      // Refresh sidebar to update unread counters in non-active channels.
-      if (m.channelId !== activeId) refreshChannels();
+      setMessages(prev => withIncoming(prev, m, activeIdRef.current));
+      if (m.channelId !== activeIdRef.current) refreshChannels();
     });
     socket.on('chat_message_deleted', (payload: { id: number }) => {
       setMessages(prev => prev.filter(m => m.id !== payload.id));
     });
-    // Liste des canaux à rafraîchir (nouveau message / lecture) même canal fermé.
     socket.on('channels_dirty', () => { refreshChannels(); });
-    // Auth rejection (expired token after session timeout): stop the infinite
-    // reconnect loop — the axios interceptor already redirects to /login.
-    // Without this, socket.io retries forever with the dead token and floods
-    // the console with "WebSocket closed before established".
-    socket.on('connect_error', (err: any) => {
+    // Auth rejection (expired or ended session): stop the reconnect loop —
+    // the axios interceptor already redirects to /login.
+    socket.on('connect_error', (err: Error) => {
       if (err?.message?.includes('Token')) socket.disconnect();
     });
     return () => { socket.disconnect(); socketRef.current = null; };
-    // activeId / refreshChannels intentionally not in deps — we manage subscription explicitly below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [refreshChannels]);
 
   // Subscribe to the active channel's room
   useEffect(() => {
@@ -82,9 +88,8 @@ export default function Chat() {
     return () => { s.emit('chat:unsubscribe', activeId); };
   }, [activeId]);
 
-  // Accusés de réception en temps réel : quand un membre marque le canal lu,
-  // le serveur émet 'chat_read'. Effet dépendant d'activeId pour capturer la
-  // bonne valeur (closure).
+  // Read receipts in real time: the server emits 'chat_read' when a member
+  // reads the channel.
   useEffect(() => {
     const s = socketRef.current;
     if (!s) return;
@@ -101,18 +106,20 @@ export default function Chat() {
   // Load messages when the active channel changes, and mark as read
   useEffect(() => {
     if (!activeId) { setMessages([]); return; }
+    let alive = true;
     (async () => {
       try {
         const { data } = await getMessages(activeId);
+        if (!alive) return;
         setMessages(data);
         await markChannelRead(activeId);
         refreshChannels();
       } catch { /* ignore */ }
     })();
+    return () => { alive = false; };
   }, [activeId, refreshChannels]);
 
-  // Accusés de réception : last_read_at des membres, rafraîchi périodiquement
-  // (l'autre lit sans déclencher d'event socket de notre côté).
+  // Receipts: polled as a safety net (a member offline when we read).
   useEffect(() => {
     if (!activeId) { setReceipts([]); return; }
     let alive = true;
@@ -120,137 +127,140 @@ export default function Chat() {
       .then(r => { if (alive) setReceipts(r.data); })
       .catch(() => { /* ignore */ });
     fetchReceipts();
-    // Le temps réel (event 'chat_read') gère la mise à jour immédiate ; ce poll
-    // n'est qu'un filet de sécurité (membre pas connecté au moment où on a lu).
-    const t = setInterval(fetchReceipts, 30000);
-    return () => { alive = false; clearInterval(t); };
+    const timer = setInterval(fetchReceipts, 30000);
+    return () => { alive = false; clearInterval(timer); };
   }, [activeId, messages.length]);
 
   // Auto-scroll to bottom on new messages
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  useEffect(() => { messagesEndRef.current?.scrollIntoView?.({ behavior: 'smooth' }); }, [messages]);
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!draft.trim() || !activeId) return;
+  const openChannel = (id: number | null) => {
+    setActiveId(id);
+    navigate(id ? `/app/chat/${id}` : '/app/chat');
+  };
+
+  const handleSend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!draft.trim() || !activeId || sending) return;
+    setSending(true);
     try {
       await postMessage(activeId, draft.trim());
       setDraft('');
-      // Optimistic: the socket will push our own message back, but if the socket
-      // isn't connected we still want to see it. Pull a fresh page to be sure.
+      // The socket pushes our own message back, but pull a fresh page in case
+      // it is not connected.
       const { data } = await getMessages(activeId);
       setMessages(data);
-    } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur d\'envoi', 'error');
-    }
+    } catch (err) {
+      showSnackbar(errorOf(err, t('chat.send_error')), 'error');
+    } finally { setSending(false); }
   };
 
   const handleDelete = async (id: number) => {
-    const ok = await confirm({ message: 'Supprimer ce message ?', variant: 'danger' });
+    const ok = await confirm({ message: t('chat.delete_confirm'), variant: 'danger' });
     if (!ok) return;
     try { await deleteChatMessage(id); setMessages(prev => prev.filter(m => m.id !== id)); }
-    catch { showSnackbar('Erreur', 'error'); }
+    catch (err) { showSnackbar(errorOf(err, t('common.error')), 'error'); }
   };
 
   const activeChannel = channels.find(c => c.id === activeId);
   const ordered = [...messages].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-  // Accusé de réception affiché sous mon dernier message uniquement.
+  // Read receipt under my latest message only.
   const others = receipts.filter(r => r.user_id !== user?.id);
   const myLastId = [...ordered].reverse().find(m => m.author.id === user?.id)?.id;
   const readByCount = (createdAt: string) =>
     others.filter(r => r.last_read_at && new Date(r.last_read_at).getTime() >= new Date(createdAt).getTime()).length;
+  const receiptText = (createdAt: string) => {
+    const n = readByCount(createdAt);
+    const total = others.length;
+    if (n === 0) return t('chat.sent');
+    if (total === 1) return t('chat.read');
+    return n === total ? t('chat.read_by_all', { total }) : t('chat.read_by', { n, total });
+  };
 
   return (
     <div>
-      <nav className="breadcrumb"><a href="/app">Accueil</a><span className="breadcrumb-separator">/</span><span>Discussion équipe</span></nav>
-      <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '1rem', height: 'calc(100vh - 160px)' }}>
-        {/* Sidebar */}
-        <div className="tile" style={{ padding: '0.75rem', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <nav className="breadcrumb"><Link to="/app">{t('common.home')}</Link><span className="breadcrumb-separator">/</span><span>{t('chat.title')}</span></nav>
+      <div className={`chat-layout${activeId ? ' chat-has-active' : ''}`}>
+        <aside className="tile chat-sidebar" aria-label={t('chat.channels')}>
           <div className="d-flex justify-between align-center mb-1">
-            <h3 style={{ fontSize: '0.875rem', fontWeight: 600 }}>Canaux</h3>
-            <button className="btn-icon" title="Nouveau canal" onClick={() => setShowNewChannel(true)}><i className="bi bi-plus-lg"></i></button>
+            <h2 className="card-section-title">{t('chat.channels')}</h2>
+            <button className="btn-icon" title={t('chat.new_channel')} aria-label={t('chat.new_channel')} onClick={() => setShowNewChannel(true)}><i className="bi bi-plus-lg"></i></button>
           </div>
-          <div style={{ flex: 1, overflowY: 'auto' }}>
-            {channels.length === 0 && <div className="text-muted" style={{ fontSize: '0.75rem', padding: '1rem 0', textAlign: 'center' }}>Aucun canal</div>}
+          <ul className="chat-channel-list">
+            {channels.length === 0 && <li className="text-muted text-xs text-center chat-empty">{t('chat.no_channels')}</li>}
             {channels.map(c => (
-              <div key={c.id} onClick={() => { setActiveId(c.id); navigate(`/app/chat/${c.id}`); }} style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', background: activeId === c.id ? 'var(--cds-interactive)' : 'transparent', color: activeId === c.id ? '#fff' : 'inherit', fontSize: '0.8125rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.125rem' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  <i className={`bi bi-${c.type === 'dm' ? 'person' : c.type === 'service' ? 'building' : c.type === 'garde' ? 'shield' : 'hash'}`} style={{ flexShrink: 0 }}></i>
-                  {c.name}
-                </span>
-                {c.unread > 0 && <span style={{ background: activeId === c.id ? '#fff' : 'var(--cds-support-error)', color: activeId === c.id ? 'var(--cds-interactive)' : '#fff', borderRadius: '8px', fontSize: '0.625rem', fontWeight: 600, minWidth: '18px', height: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px', lineHeight: 1 }}>{c.unread}</span>}
-              </div>
+              <li key={c.id}>
+                <button type="button" className={`chat-channel${activeId === c.id ? ' chat-channel-active' : ''}`} aria-current={activeId === c.id ? 'true' : undefined} onClick={() => openChannel(c.id)}>
+                  <span className="chat-channel-name"><i className={`bi ${CHANNEL_ICON[c.type] ?? 'bi-hash'}`} aria-hidden="true"></i>{c.name}</span>
+                  {c.unread > 0 && <span className="chat-unread" aria-label={t('chat.unread', { n: c.unread })}>{c.unread}</span>}
+                </button>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </aside>
 
-        {/* Main */}
-        <div className="tile" style={{ padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <section className="tile chat-main" aria-label={activeChannel?.name ?? t('chat.title')}>
           {!activeChannel ? (
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', color: 'var(--cds-text-secondary)' }}>
-              <i className="bi bi-chat-dots" style={{ fontSize: '3rem', marginBottom: '0.5rem' }}></i>
-              <div>Sélectionnez un canal pour commencer</div>
+            <div className="chat-placeholder">
+              <i className="bi bi-chat-dots" aria-hidden="true"></i>
+              <div>{t('chat.pick_channel')}</div>
             </div>
           ) : (
             <>
-              <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid var(--cds-ui-03)' }}>
-                <div style={{ fontWeight: 600, fontSize: '0.875rem' }}>
-                  <i className={`bi bi-${activeChannel.type === 'dm' ? 'person' : activeChannel.type === 'service' ? 'building' : activeChannel.type === 'garde' ? 'shield' : 'hash'}`} style={{ marginRight: '0.375rem' }}></i>
-                  {activeChannel.name}
+              <header className="chat-head">
+                <button type="button" className="btn-icon chat-back" onClick={() => openChannel(null)} aria-label={t('chat.back_to_channels')}><i className="bi bi-arrow-left"></i></button>
+                <div>
+                  <h1 className="chat-title"><i className={`bi ${CHANNEL_ICON[activeChannel.type] ?? 'bi-hash'}`} aria-hidden="true"></i>{activeChannel.name}</h1>
+                  {activeChannel.description && <div className="text-muted text-xs">{activeChannel.description}</div>}
                 </div>
-                {activeChannel.description && <div className="text-muted" style={{ fontSize: '0.75rem' }}>{activeChannel.description}</div>}
-              </div>
-              <div style={{ flex: 1, overflowY: 'auto', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {ordered.length === 0 && <div className="text-muted text-center" style={{ fontSize: '0.8125rem' }}>Aucun message — soyez le premier !</div>}
-                {ordered.map(m => (
-                  <div key={m.id} style={{ display: 'flex', flexDirection: 'column', alignItems: m.author.id === user?.id ? 'flex-end' : 'flex-start' }}>
-                    <div style={{ background: m.author.id === user?.id ? 'var(--cds-interactive)' : 'var(--cds-ui-01)', color: m.author.id === user?.id ? '#fff' : 'inherit', padding: '0.5rem 0.75rem', borderRadius: '4px', maxWidth: '70%', position: 'relative' }}>
-                      {m.author.id !== user?.id && <div style={{ fontSize: '0.6875rem', fontWeight: 600, marginBottom: '0.125rem', opacity: 0.8 }}>{m.author.prenom} {m.author.nom}</div>}
-                      <div style={{ fontSize: '0.875rem' }}><MentionContent content={m.content} mentions={m.mentions} /></div>
-                      <div style={{ fontSize: '0.625rem', opacity: 0.7, marginTop: '0.25rem' }}>{new Date(m.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</div>
+              </header>
+              <div className="chat-messages" aria-live="polite">
+                {ordered.length === 0 && <div className="text-muted text-center text-sm">{t('chat.no_messages')}</div>}
+                {ordered.map(m => {
+                  const mine = m.author.id === user?.id;
+                  return (
+                    <div key={m.id} className={`chat-msg${mine ? ' chat-msg-mine' : ''}`}>
+                      <div className="chat-bubble">
+                        {!mine && <div className="chat-author">{m.author.prenom} {m.author.nom}</div>}
+                        <div className="chat-text"><MentionContent content={m.content} mentions={m.mentions} /></div>
+                        <time className="chat-time" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</time>
+                      </div>
+                      <div className="chat-msg-meta">
+                        {m.id === myLastId && mine && others.length > 0 && (
+                          <span title={t('chat.receipt')}><i className={`bi ${readByCount(m.createdAt) === others.length ? 'bi-check2-all' : 'bi-check2'}`} aria-hidden="true"></i> {receiptText(m.createdAt)}</span>
+                        )}
+                        {(mine || isAdmin) && (
+                          <button onClick={() => handleDelete(m.id)} className="btn-icon chat-delete" title={t('common.delete')} aria-label={t('common.delete')}><i className="bi bi-trash"></i></button>
+                        )}
+                      </div>
                     </div>
-                    {m.id === myLastId && m.author.id === user?.id && others.length > 0 && (() => {
-                      const n = readByCount(m.createdAt);
-                      const total = others.length;
-                      const allRead = n === total;
-                      const txt = total === 1
-                        ? (n === 1 ? 'Lu' : 'Envoyé')
-                        : (n === 0 ? 'Envoyé' : allRead ? `Lu par tous (${total})` : `Lu par ${n}/${total}`);
-                      return (
-                        <div style={{ fontSize: '0.625rem', opacity: 0.7, marginTop: '0.125rem' }} title="Accusé de réception">
-                          <i className={`bi ${allRead ? 'bi-check2-all' : 'bi-check2'}`}></i> {txt}
-                        </div>
-                      );
-                    })()}
-                    {(m.author.id === user?.id || user?.role === 'admin') && (
-                      <button onClick={() => handleDelete(m.id)} className="btn-icon" style={{ fontSize: '0.625rem', opacity: 0.5, marginTop: '0.125rem' }} title="Supprimer"><i className="bi bi-trash"></i></button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
                 <div ref={messagesEndRef} />
               </div>
-              <form onSubmit={handleSend} style={{ padding: '0.75rem', borderTop: '1px solid var(--cds-ui-03)', display: 'flex', gap: '0.5rem', alignItems: 'flex-end' }}>
-                <div style={{ flex: 1 }}>
+              <form onSubmit={handleSend} className="chat-composer">
+                <div className="chat-composer-input">
                   <MentionTextarea
                     rows={2}
                     value={draft}
                     onChange={setDraft}
-                    placeholder="Écrire un message… (tapez @ pour mentionner — Entrée pour envoyer, Maj+Entrée pour saut de ligne)"
+                    placeholder={t('chat.placeholder')}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
-                        handleSend(e as unknown as React.FormEvent);
+                        handleSend();
                       }
                     }}
                   />
                 </div>
-                <button type="submit" className="btn-primary" disabled={!draft.trim()}><i className="bi bi-send"></i></button>
+                <button type="submit" className="btn-primary" disabled={!draft.trim() || sending} aria-label={t('chat.send')} title={t('chat.send')}><i className="bi bi-send"></i></button>
               </form>
             </>
           )}
-        </div>
+        </section>
       </div>
 
-      {showNewChannel && <NewChannelDialog onClose={() => setShowNewChannel(false)} onCreated={(c) => { setShowNewChannel(false); refreshChannels(); setActiveId(c.id); navigate(`/app/chat/${c.id}`); }} isAdmin={user?.role === 'admin'} />}
+      {showNewChannel && <NewChannelDialog onClose={() => setShowNewChannel(false)} onCreated={(c) => { setShowNewChannel(false); refreshChannels(); openChannel(c.id); }} isAdmin={isAdmin} />}
     </div>
   );
 }
@@ -262,6 +272,7 @@ function NewChannelDialog({ onClose, onCreated, isAdmin }: { onClose: () => void
   const [search, setSearch] = useState('');
   const [results, setResults] = useState<UserLookup[]>([]);
   const [selected, setSelected] = useState<UserLookup[]>([]);
+  const [saving, setSaving] = useState(false);
   const { showSnackbar } = useSnackbar();
 
   useEffect(() => {
@@ -271,66 +282,73 @@ function NewChannelDialog({ onClose, onCreated, isAdmin }: { onClose: () => void
     return () => { cancelled = true; };
   }, [search, selected]);
 
-  const handleCreate = async () => {
-    if (type === 'dm' && selected.length !== 1) { showSnackbar('Sélectionnez exactement 1 utilisateur', 'warning'); return; }
-    if (type === 'custom' && (!name.trim() || selected.length === 0)) { showSnackbar('Nom et au moins 1 membre requis', 'warning'); return; }
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (type === 'dm' && selected.length !== 1) { showSnackbar(t('chat.dm_pick_one'), 'warning'); return; }
+    if (type === 'custom' && (!name.trim() || selected.length === 0)) { showSnackbar(t('chat.custom_required'), 'warning'); return; }
+    setSaving(true);
     try {
       const computedName = type === 'dm' ? `${selected[0].prenom ?? ''} ${selected[0].nom ?? ''}`.trim() || selected[0].username : name.trim();
       const { data } = await createChannel({ type, name: computedName, description: description.trim() || undefined, member_ids: selected.map(s => s.id) });
       onCreated(data);
-    } catch (err: any) {
-      showSnackbar(err.response?.data?.error || 'Erreur de création', 'error');
-    }
+    } catch (err) {
+      showSnackbar(errorOf(err, t('chat.create_error')), 'error');
+    } finally { setSaving(false); }
   };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-container" onClick={e => e.stopPropagation()}>
-        <div className="modal-header"><h3>Nouveau canal</h3><button className="btn-icon" onClick={onClose}><i className="bi bi-x-lg"></i></button></div>
+      <form className="modal-container" role="dialog" aria-modal="true" aria-labelledby="new-channel-title" onClick={e => e.stopPropagation()} onSubmit={handleCreate}>
+        <div className="modal-header"><h3 id="new-channel-title">{t('chat.new_channel')}</h3><button type="button" className="btn-icon" onClick={onClose} aria-label={t('common.close')}><i className="bi bi-x-lg"></i></button></div>
         <div className="modal-body">
           {isAdmin && (
             <div className="form-group">
-              <label className="form-label">Type</label>
-              <select className="form-select" value={type} onChange={e => setType(e.target.value as 'custom' | 'dm')}>
-                <option value="custom">Canal custom (groupe)</option>
-                <option value="dm">Message direct (1:1)</option>
+              <label className="form-label" htmlFor="nc-type">{t('common.type')}</label>
+              <select id="nc-type" className="form-select" value={type} onChange={e => { setType(e.target.value as 'custom' | 'dm'); setSelected([]); }}>
+                <option value="custom">{t('chat.type_custom')}</option>
+                <option value="dm">{t('chat.type_dm')}</option>
               </select>
             </div>
           )}
           {type === 'custom' && (
             <>
-              <div className="form-group"><label className="form-label">Nom *</label><input className="form-input" value={name} onChange={e => setName(e.target.value)} placeholder="Réunion qualité" /></div>
-              <div className="form-group"><label className="form-label">Description</label><input className="form-input" value={description} onChange={e => setDescription(e.target.value)} /></div>
+              <div className="form-group"><label className="form-label" htmlFor="nc-name">{t('chat.channel_name')}</label><input id="nc-name" className="form-input" value={name} onChange={e => setName(e.target.value)} placeholder={t('chat.channel_name_placeholder')} maxLength={200} required /></div>
+              <div className="form-group"><label className="form-label" htmlFor="nc-desc">{t('chat.description')}</label><input id="nc-desc" className="form-input" value={description} onChange={e => setDescription(e.target.value)} maxLength={1000} /></div>
             </>
           )}
-          <div className="form-group">
-            <label className="form-label">{type === 'dm' ? 'Utilisateur' : 'Membres'}</label>
+          <div className="form-group form-group-flush">
+            <label className="form-label" htmlFor="nc-search">{type === 'dm' ? t('chat.person') : t('chat.members')}</label>
             {selected.length > 0 && (
-              <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+              <ul className="tag-list mb-1">
                 {selected.map(u => (
-                  <span key={u.id} className="tag tag-blue" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                    {u.prenom} {u.nom} <button onClick={() => setSelected(prev => prev.filter(s => s.id !== u.id))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}>×</button>
-                  </span>
+                  <li key={u.id} className="tag tag-blue">
+                    {u.prenom} {u.nom}
+                    <button type="button" className="tag-remove" onClick={() => setSelected(prev => prev.filter(s => s.id !== u.id))} aria-label={t('chat.remove_member', { name: `${u.prenom ?? ''} ${u.nom ?? ''}`.trim() || u.username })}>×</button>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-            <input className="form-input" placeholder="Tapez un nom (2 caractères min)…" value={search} onChange={e => setSearch(e.target.value)} />
-            {results.length > 0 && (
-              <div style={{ border: '1px solid var(--cds-ui-03)', marginTop: '0.25rem', maxHeight: '160px', overflowY: 'auto' }}>
-                {results.map(u => (
-                  <div key={u.id} onClick={() => { setSelected(prev => type === 'dm' ? [u] : [...prev, u]); setSearch(''); setResults([]); }} style={{ padding: '0.5rem 0.75rem', cursor: 'pointer', fontSize: '0.8125rem', borderBottom: '1px solid var(--cds-ui-03)' }}>
-                    <strong>{u.prenom} {u.nom}</strong> <span className="text-muted">@{u.username} · {u.role}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <div className="typeahead">
+              <input id="nc-search" className="form-input" placeholder={t('chat.search_people')} value={search} onChange={e => setSearch(e.target.value)} autoComplete="off" />
+              {results.length > 0 && (
+                <ul className="typeahead-menu" role="listbox">
+                  {results.map(u => (
+                    <li key={u.id}>
+                      <button type="button" className="typeahead-item" onClick={() => { setSelected(prev => type === 'dm' ? [u] : [...prev, u]); setSearch(''); setResults([]); }}>
+                        <strong>{u.prenom} {u.nom}</strong> <span className="text-muted">@{u.username} · {roleName(u.role)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         </div>
         <div className="modal-footer">
-          <button className="btn-secondary" onClick={onClose}>Annuler</button>
-          <button className="btn-primary" onClick={handleCreate}>Créer</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="submit" className="btn-primary" disabled={saving}>{saving ? t('common.saving') : t('common.create')}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

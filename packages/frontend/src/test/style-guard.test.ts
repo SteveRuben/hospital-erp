@@ -42,6 +42,7 @@ export const MIGRATED_PAGES: string[] = [
   'pages/PharmacieMedicamentForm.tsx',
   'pages/TarifForm.tsx',
   'pages/ChangePassword.tsx', 'pages/Profil.tsx', 'pages/Landing.tsx', 'pages/Portail.tsx', 'components/MfaDialog.tsx', 'components/MentionHandleDialog.tsx',
+  'pages/Rapports.tsx', 'pages/Chat.tsx', 'pages/Formulaires.tsx', 'pages/Documentation.tsx',
 ];
 
 /** Every `style={{ … }}` literal in a source file, with its line number. */
