@@ -173,14 +173,14 @@ router.get('/creneaux', async (req: Request, res: Response): Promise<void> => {
     `;
     const taken = existing.map(r => {
       const d = new Date(r.date_rdv);
-      return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
     });
 
     // Generate slots 8h-17h, every 30min
     const slots: string[] = [];
     for (let h = 8; h < 17; h++) {
       for (const m of ['00', '30']) {
-        const slot = `${h}:${m}`;
+        const slot = `${String(h).padStart(2, '0')}:${m}`; // "08:30": "8:30" made an invalid date-time
         if (!taken.includes(slot)) slots.push(slot);
       }
     }

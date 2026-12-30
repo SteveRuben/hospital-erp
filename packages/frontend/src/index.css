@@ -1066,3 +1066,53 @@ body {
 /* Concept dictionary */
 .row-clickable { cursor: pointer; }
 .row-clickable:focus-visible { outline: 2px solid var(--cds-interactive); outline-offset: -2px; }
+
+/* ===== PASS 5C: SELF-SERVICE AND PUBLIC PAGES (UI refresh 2026-12) =====
+   ChangePassword, Profil, MfaDialog, MentionHandleDialog, Landing, Portail. */
+a.btn-primary, a.btn-secondary, a.btn-ghost { text-decoration: none; }
+.profile-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-4); align-items: start; }
+@media (max-width: 900px) { .profile-layout { grid-template-columns: 1fr; } }
+.mfa-qr { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.mfa-qr img { background: var(--cds-ui-02); padding: var(--space-2); border: 1px solid var(--cds-ui-03); }
+.mfa-secret { font-size: var(--text-sm); letter-spacing: 0.08em; word-break: break-all; text-align: center; }
+.handle-input { display: flex; align-items: center; gap: var(--space-1); }
+.handle-input > span { color: var(--cds-text-secondary); font-weight: 600; }
+
+.landing { min-height: 100vh; display: flex; flex-direction: column; background: var(--cds-ui-background); color: var(--cds-text-primary); }
+.landing-header, .portal-header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-3) var(--space-6); background: var(--cds-ui-02); border-bottom: 1px solid var(--cds-ui-03); }
+.landing-brand, .portal-brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; color: var(--cds-text-primary); text-decoration: none; }
+.landing-brand .bi, .portal-brand .bi, .landing-logo-icon { color: var(--cds-interactive); font-size: var(--text-xl); }
+.landing-logo { height: 32px; width: auto; max-width: 140px; object-fit: contain; }
+.landing-nav, .portal-header-end { display: flex; align-items: center; gap: var(--space-2); }
+.landing-hero { text-align: center; padding: var(--space-6) var(--space-4); padding-top: 5rem; padding-bottom: 4rem; max-width: 820px; margin: 0 auto; }
+.landing-kicker { display: inline-block; padding: var(--space-1) var(--space-3); border-radius: var(--radius-lg); background: var(--status-waiting-bg); color: var(--status-waiting-fg); font-size: var(--text-xs); margin-bottom: var(--space-4); }
+.landing-hero h1 { font-size: clamp(1.75rem, 5vw, 3rem); font-weight: 300; line-height: 1.2; margin-bottom: var(--space-4); }
+.landing-lead { font-size: var(--text-md); color: var(--cds-text-secondary); line-height: 1.6; margin-bottom: var(--space-6); }
+.landing-ctas { display: flex; justify-content: center; gap: var(--space-3); flex-wrap: wrap; }
+.landing-section { padding: var(--space-6); padding-bottom: 4rem; background: var(--cds-ui-01); }
+.landing-section h2 { text-align: center; font-size: var(--text-xl); font-weight: 300; margin-bottom: var(--space-6); }
+.landing-grid { list-style: none; margin: 0 auto; padding: 0; max-width: 1200px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4); }
+.landing-card { background: var(--cds-ui-02); border: 1px solid var(--cds-ui-03); border-radius: var(--radius-sm); padding: var(--space-5); }
+.landing-card .bi { display: block; font-size: var(--text-xl); color: var(--cds-interactive); margin-bottom: var(--space-3); }
+.landing-card h3 { font-size: var(--text-md); font-weight: 600; margin-bottom: var(--space-2); }
+.landing-card p { font-size: var(--text-sm); color: var(--cds-text-secondary); line-height: 1.5; }
+.landing-footer { margin-top: auto; display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-4) var(--space-6); border-top: 1px solid var(--cds-ui-03); font-size: var(--text-xs); color: var(--cds-text-secondary); }
+@media (max-width: 768px) {
+  .landing-header, .portal-header, .landing-footer { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .landing-section { padding-left: var(--space-4); padding-right: var(--space-4); }
+}
+
+.portal { min-height: 100vh; background: var(--cds-ui-01); color: var(--cds-text-primary); }
+.portal-brand-sub { font-weight: 400; color: var(--cds-text-secondary); }
+.portal-main { max-width: 720px; margin: 0 auto; padding: var(--space-6) var(--space-4); }
+.portal-title { font-size: var(--text-xl); font-weight: 300; margin: var(--space-2) 0; }
+.portal-code { font-size: var(--text-xl); text-align: center; letter-spacing: 0.5em; }
+.portal-rdv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.portal-rdv { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
+.portal-slots { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.portal-slot { padding: var(--space-2) var(--space-4); border: 1px solid var(--cds-ui-03); border-radius: var(--radius-sm); background: var(--cds-ui-02); color: var(--cds-text-primary); font-size: var(--text-sm); cursor: pointer; min-width: 4.5rem; }
+.portal-slot:hover { border-color: var(--cds-interactive); }
+.portal-slot-active { border: 2px solid var(--cds-interactive); background: var(--status-waiting-bg); color: var(--cds-interactive); font-weight: 600; }
+fieldset.form-group { border: 0; padding: 0; margin-inline: 0; }
+/* Public pages have a light header: the selector keeps the page's text colour. */
+.landing-header .header-locale, .portal-header .header-locale { color: var(--cds-text-primary); border: 1px solid var(--cds-ui-03); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2); }

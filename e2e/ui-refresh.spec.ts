@@ -1,7 +1,7 @@
 /**
  * UI refresh — before/after screenshots of the pages a refresh pass touches.
  *
- *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse|clinique|admin E2E_USER=admin E2E_PASS=... \
+ *   UI_SHOTS=before|after UI_PASS=reception|consultation|lab|caisse|clinique|admin|5c E2E_USER=admin E2E_PASS=... \
  *     npx playwright test e2e/ui-refresh.spec.ts
  *
  * Writes ui-shots/<UI_SHOTS>/<page>-<desktop|mobile|desktop-pt>.png
@@ -116,6 +116,16 @@ const PASSES: Record<string, ShotPage[]> = {
     { name: 'catalogue-examens', path: '/app/catalogue-examens', auth: true },
     { name: 'concepts', path: '/app/concepts', auth: true },
     { name: 'import', path: '/app/import', auth: true },
+  ],
+  '5c': [
+    { name: 'landing', path: '/', auth: false },
+    { name: 'portail', path: '/portail', auth: false },
+    { name: 'profil', path: '/app/profil', auth: true },
+    { name: 'change-password', path: '/change-password', auth: true },
+    { name: 'rapports', path: '/app/rapports', auth: true },
+    { name: 'chat', path: '/app/chat', auth: true },
+    { name: 'formulaires', path: '/app/formulaires', auth: true },
+    { name: 'documentation', path: '/app/documentation', auth: true },
   ],
 };
 const PASS_NAME = process.env.UI_PASS || 'reception';

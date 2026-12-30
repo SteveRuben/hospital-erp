@@ -149,3 +149,12 @@ describe('portal tokens use their own key', () => {
     expect((await request(app).get('/api/patients').set('Authorization', `Bearer ${body.token}`)).status).toBe(401);
   });
 });
+
+describe('open slots', () => {
+  it('are written HH:MM, so a morning slot makes a valid date-time', async () => {
+    const res = await request(app).get('/api/portail/creneaux').query({ date: '2027-01-05' });
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toBe('08:00');
+    for (const s of res.body) expect(s).toMatch(/^\d{2}:\d{2}$/);
+  });
+});

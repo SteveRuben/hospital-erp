@@ -1,97 +1,68 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useBranding } from '../components/BrandingProvider';
+import { useTranslation } from '../i18n';
+import LocaleSelector from '../components/LocaleSelector';
 
+const MODULES = [
+  { icon: 'bi-people', key: 'patients' },
+  { icon: 'bi-clipboard-pulse', key: 'consultations' },
+  { icon: 'bi-eyedropper', key: 'lab' },
+  { icon: 'bi-capsule', key: 'pharmacy' },
+  { icon: 'bi-cash-coin', key: 'billing' },
+  { icon: 'bi-calendar-event', key: 'appointments' },
+  { icon: 'bi-hospital', key: 'wards' },
+  { icon: 'bi-shield-check', key: 'security' },
+];
+
+/** Public front page: staff sign in, patients reach their portal. */
 export default function Landing() {
-  const navigate = useNavigate();
+  const { branding } = useBranding();
+  const { t } = useTranslation();
 
   return (
-    <div style={{ minHeight: '100vh', background: '#161616', color: '#fff', fontFamily: "'IBM Plex Sans', sans-serif" }}>
-      {/* Header */}
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 3rem', borderBottom: '1px solid #333' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <i className="bi bi-hospital" style={{ fontSize: '1.5rem', color: '#0f62fe' }}></i>
-          <span style={{ fontSize: '1rem', fontWeight: 600 }}>Hospital ERP</span>
+    <div className="landing">
+      <header className="landing-header">
+        <div className="landing-brand">
+          {branding.logo_url
+            ? <img src={branding.logo_url} alt="" className="landing-logo" />
+            : <i className="bi bi-hospital landing-logo-icon" aria-hidden="true"></i>}
+          <span>{branding.nom_etablissement}</span>
         </div>
-        <button onClick={() => navigate('/login')} style={{ background: '#0f62fe', color: '#fff', border: 'none', padding: '0.625rem 1.5rem', fontSize: '0.875rem', cursor: 'pointer' }}>
-          Se connecter
-        </button>
+        <nav className="landing-nav">
+          <LocaleSelector />
+          <Link to="/portail" className="btn-ghost">{t('landing.patient_space')}</Link>
+          <Link to="/login" className="btn-primary">{t('auth.login')}</Link>
+        </nav>
       </header>
 
-      {/* Hero */}
-      <section style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '6rem 2rem 4rem' }}>
-        <div style={{ background: 'rgba(15,98,254,0.1)', border: '1px solid rgba(15,98,254,0.3)', padding: '0.375rem 1rem', borderRadius: '1rem', fontSize: '0.75rem', color: '#78a9ff', marginBottom: '1.5rem' }}>
-          Plateforme de gestion hospitalière
-        </div>
-        <h1 style={{ fontSize: '3.5rem', fontWeight: 300, lineHeight: 1.2, maxWidth: '800px', marginBottom: '1.5rem' }}>
-          Gérez votre hôpital avec <span style={{ color: '#0f62fe', fontWeight: 600 }}>simplicité</span> et <span style={{ color: '#0f62fe', fontWeight: 600 }}>efficacité</span>
-        </h1>
-        <p style={{ fontSize: '1.125rem', color: '#a8a8a8', maxWidth: '600px', marginBottom: '2.5rem', lineHeight: 1.6 }}>
-          Une solution complète pour la gestion des patients, consultations, laboratoire, finances et rendez-vous. Sécurisée, accessible en cloud.
-        </p>
-        <div style={{ display: 'flex', gap: '1rem' }}>
-          <button onClick={() => navigate('/login')} style={{ background: '#0f62fe', color: '#fff', border: 'none', padding: '0.875rem 2rem', fontSize: '1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            Accéder à la plateforme <i className="bi bi-arrow-right"></i>
-          </button>
-        </div>
-      </section>
+      <main>
+        <section className="landing-hero">
+          <p className="landing-kicker">{t('landing.kicker')}</p>
+          <h1>{t('landing.title')}</h1>
+          <p className="landing-lead">{t('landing.lead')}</p>
+          <div className="landing-ctas">
+            <Link to="/login" className="btn-primary">{t('landing.staff_cta')} <i className="bi bi-arrow-right" aria-hidden="true"></i></Link>
+            <Link to="/portail" className="btn-secondary">{t('landing.patient_cta')}</Link>
+          </div>
+        </section>
 
-      {/* Features */}
-      <section style={{ padding: '4rem 3rem', background: '#1c1c1c' }}>
-        <h2 style={{ textAlign: 'center', fontSize: '1.75rem', fontWeight: 300, marginBottom: '3rem' }}>Modules intégrés</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1.5rem', maxWidth: '1200px', margin: '0 auto' }}>
-          {[
-            { icon: 'bi-people', title: 'Gestion des patients', desc: 'Dossiers complets, historique médical, recherche multicritère' },
-            { icon: 'bi-clipboard-pulse', title: 'Consultations', desc: 'Workflow complet du diagnostic au traitement' },
-            { icon: 'bi-eyedropper', title: 'Laboratoire', desc: 'Suivi des examens avec vue Kanban par statut' },
-            { icon: 'bi-cash-coin', title: 'Finances', desc: 'Recettes, dépenses, caisse et bilan mensuel' },
-            { icon: 'bi-calendar-event', title: 'Rendez-vous', desc: 'Planification, confirmation et suivi des RDV' },
-            { icon: 'bi-heart-pulse', title: 'Signes vitaux', desc: 'Température, tension, pouls, SpO2, poids' },
-            { icon: 'bi-capsule', title: 'Prescriptions', desc: 'Médicaments, dosage, fréquence, ordonnances' },
-            { icon: 'bi-shield-check', title: 'Sécurité OWASP', desc: 'Authentification JWT, rôles, audit, chiffrement' },
-          ].map((f, i) => (
-            <div key={i} style={{ background: '#262626', border: '1px solid #393939', padding: '1.5rem' }}>
-              <i className={`bi ${f.icon}`} style={{ fontSize: '1.5rem', color: '#0f62fe', marginBottom: '0.75rem', display: 'block' }}></i>
-              <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.5rem' }}>{f.title}</h3>
-              <p style={{ fontSize: '0.875rem', color: '#a8a8a8', lineHeight: 1.5 }}>{f.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+        <section className="landing-section" aria-labelledby="landing-modules">
+          <h2 id="landing-modules">{t('landing.modules_title')}</h2>
+          <ul className="landing-grid">
+            {MODULES.map(m => (
+              <li key={m.key} className="landing-card">
+                <i className={`bi ${m.icon}`} aria-hidden="true"></i>
+                <h3>{t(`landing.module.${m.key}`)}</h3>
+                <p>{t(`landing.module.${m.key}_desc`)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </main>
 
-      {/* Roles */}
-      <section style={{ padding: '4rem 3rem' }}>
-        <h2 style={{ textAlign: 'center', fontSize: '1.75rem', fontWeight: 300, marginBottom: '3rem' }}>Accès par rôle</h2>
-        <div style={{ display: 'flex', justifyContent: 'center', gap: '2rem', flexWrap: 'wrap' }}>
-          {[
-            { role: 'Admin', color: '#da1e28', desc: 'Accès complet' },
-            { role: 'Médecin', color: '#0f62fe', desc: 'Patients, consultations' },
-            { role: 'Comptable', color: '#198038', desc: 'Module finances' },
-            { role: 'Laborantin', color: '#6929c4', desc: 'Module laboratoire' },
-            { role: 'Réception', color: '#f1c21b', desc: 'Enregistrement patients' },
-          ].map((r, i) => (
-            <div key={i} style={{ textAlign: 'center', padding: '1.5rem 2rem', background: '#1c1c1c', border: '1px solid #393939', minWidth: '160px' }}>
-              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: r.color, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 0.75rem', fontSize: '1.25rem' }}>
-                <i className="bi bi-person"></i>
-              </div>
-              <h4 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.25rem' }}>{r.role}</h4>
-              <p style={{ fontSize: '0.75rem', color: '#a8a8a8' }}>{r.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section style={{ padding: '4rem 3rem', background: '#0f62fe', textAlign: 'center' }}>
-        <h2 style={{ fontSize: '2rem', fontWeight: 300, marginBottom: '1rem' }}>Prêt à commencer ?</h2>
-        <p style={{ fontSize: '1rem', opacity: 0.8, marginBottom: '2rem' }}>Connectez-vous pour accéder à votre espace de travail</p>
-        <button onClick={() => navigate('/login')} style={{ background: '#fff', color: '#0f62fe', border: 'none', padding: '0.875rem 2.5rem', fontSize: '1rem', fontWeight: 600, cursor: 'pointer' }}>
-          Se connecter
-        </button>
-      </section>
-
-      {/* Footer */}
-      <footer style={{ padding: '2rem 3rem', borderTop: '1px solid #333', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.75rem', color: '#6f6f6f' }}>
-        <span>Hospital ERP v1.0.0</span>
-        <span>Données protégées — Accès réservé au personnel autorisé</span>
+      <footer className="landing-footer">
+        <span>{branding.nom_etablissement}</span>
+        <span>{t('landing.footer')}</span>
       </footer>
     </div>
   );
