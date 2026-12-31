@@ -131,23 +131,45 @@ test('the pharmacy stocks the drug and dispenses it', async () => {
   expect(stock.find(s => s.medicament_id === ids.drug)?.quantite, '2 of 10 dispensed').toBe(8);
 });
 
+test('dispensing more than the stock is refused, and nothing is billed', async () => {
+  const ph = api.pharma1!;
+  const res = await ph.post('/api/pharmacie/dispensations', { data: { patient_id: ids.patient, medicament_id: ids.drug, quantite_delivree: 50 } });
+  expect(res.status(), 'only 8 left').toBe(409);
+  const stock = await ok<Array<{ medicament_id: number; quantite: number }>>(await ph.get('/api/pharmacie/stock'));
+  expect(stock.find(s => s.medicament_id === ids.drug)?.quantite, 'stock untouched').toBe(8);
+});
+
+test('a dispensing larger than one batch draws from the next batch', async () => {
+  const ph = api.pharma1!;
+  await ok(await ph.post('/api/pharmacie/stock', { data: { medicament_id: ids.drug, quantite: 5, lot: `M${RUN}` } }), 201);
+  await ok(await ph.post('/api/pharmacie/dispensations', { data: { patient_id: ids.patient, medicament_id: ids.drug, quantite_delivree: 10 } }), 201);
+  const stock = await ok<Array<{ medicament_id: number; quantite: number }>>(await ph.get('/api/pharmacie/stock'));
+  const left = stock.filter(s => s.medicament_id === ids.drug).reduce((n, s) => n + s.quantite, 0);
+  expect(left, '8 + 5 − 10').toBe(3);
+});
+
 test("the cash desk balance holds the day's takings and closes", async () => {
   const cash = api.comptable1!;
   const before = await ok<{ recettes: number; solde: number }>(await cash.get('/api/finances/caisse'));
-  // Consultation 5 000 + lab test 2 000 + 2 tablets × 1 500, all collected today.
+  // Consultation 5 000 + lab test 2 000 + 12 tablets × 1 500, all collected today.
   const recettes = await ok<Array<{ patient_id: number | null; montant: string | number }>>(await cash.get('/api/finances/recettes'));
   const hers = recettes.filter(r => r.patient_id === ids.patient).reduce((s, r) => s + Number(r.montant), 0);
-  expect(hers, "her day's takings").toBe(10000);
+  expect(hers, "her day's takings").toBe(25000);
   const closed = await cash.post('/api/finances/caisse/cloture', { data: { solde_compte: before.solde } });
   // 409 when an earlier local run already closed today; CI's database is fresh.
   expect([201, 409]).toContain(closed.status());
   if (closed.status() === 201) expect(Number((await closed.json()).ecart), 'counted = expected').toBe(0);
 });
 
-test('KNOWN BUG: dispensing more than the stock is refused', async () => {
-  test.fail(true, 'Today the API answers 201, bills the patient and leaves the stock unchanged. Remove test.fail once fixed.');
-  const res = await api.pharma1!.post('/api/pharmacie/dispensations', { data: { patient_id: ids.patient, medicament_id: ids.drug, quantite_delivree: 50 } });
-  expect(res.status(), 'only 8 left').toBeGreaterThanOrEqual(400);
+test('a payment taken after closing counts towards the next closing', async () => {
+  const cash = api.comptable1!;
+  const closures = await ok<Array<{ solde_compte?: string | number; soldeCompte?: string | number }>>(await cash.get('/api/finances/caisse/clotures'));
+  const counted = Number(closures[0].solde_compte ?? closures[0].soldeCompte);
+  await ok(await cash.post('/api/finances/recettes', { data: { patient_id: ids.patient, type_acte: 'Certificat médical', montant: 1000, mode_paiement: 'especes' } }), 201);
+  const after = await ok<{ report: number; recettes: number; solde: number }>(await cash.get('/api/finances/caisse'));
+  expect(after.report, 'carried over: what was counted at closing').toBe(counted);
+  expect(after.recettes, 'only what came in since closing').toBe(1000);
+  expect(after.solde).toBe(counted + 1000);
 });
 
 // ── Browser: each role opens its page and sees the patient ─────────────────
