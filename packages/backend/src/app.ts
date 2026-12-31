@@ -70,6 +70,7 @@ import inboxRoutes from './routes/inbox.js';
 import chatRoutes from './routes/chat.js';
 import facilityRoutes from './routes/facilities.js';
 import fhirRoutes from './routes/fhir.js';
+import { snakeAliases } from './middleware/snake-aliases.js';
 import formulairesRoutes from './routes/formulaires.js';
 import parcoursRoutes from './routes/parcours.js';
 
@@ -160,6 +161,8 @@ app.use(validateContentType);
 app.disable('x-powered-by');
 
 // Rate limit on auth routes (brute force protection)
+// Every /api JSON response also carries snake_case field names (see middleware).
+app.use('/api', snakeAliases);
 app.use('/api/auth/login', authRateLimit);
 
 app.use('/api/auth', authRoutes);
