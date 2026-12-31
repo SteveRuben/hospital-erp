@@ -3,8 +3,11 @@ import { prisma } from '../config/db.js';
 import { authenticate, authorize, AuthRequest } from '../middleware/auth.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { facilityScope, facilityWhere } from '../services/facility-scope.js';
+import { clearPublicProfileCache } from '../services/public-profile.js';
 
 const router = Router();
+// The public front page shows names, contact and services: refresh it after a change.
+router.use((req, res, next) => { if (req.method !== 'GET') res.on('finish', clearPublicProfileCache); next(); });
 
 // Get all services (hierarchical — parents with children)
 // The pages read snake_case (parent_id…) but Prisma returns camelCase: every

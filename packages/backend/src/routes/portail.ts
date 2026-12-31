@@ -1,6 +1,5 @@
 import { Router, Response, Request } from 'express';
 import crypto from 'crypto';
-import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
@@ -8,8 +7,10 @@ import rateLimit from 'express-rate-limit';
 const router = Router();
 import { validate, requestOtpSchema, verifyOtpSchema, bookRendezVousPortalSchema } from '../middleware/validation.js';
 import { sendSms, sendEmail } from '../services/notification.js';
-import { localDay } from '../config/timezone.js';
 import { checkMedecinAvailability, findRdvConflict, isSlotTakenError } from '../services/medecin-availability.js';
+import { openSlotsForDay, nextOpenSlot } from '../services/portal-availability.js';
+import { countFunnel, funnelReport, CLIENT_STEPS } from '../services/portal-funnel.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 
 // Portal tokens get their own key, derived from JWT_SECRET, and their own
 // audience: a staff token cannot be replayed here and a portal token cannot
@@ -163,31 +164,41 @@ router.get('/creneaux', async (req: Request, res: Response): Promise<void> => {
   try {
     const { service_id, date } = req.query;
     if (!date) { res.status(400).json({ error: 'Date requise' }); return; }
+    // Times only, for older pages; /disponibilites also says which doctor.
+    const slots = await openSlotsForDay(String(date), service_id ? Number(service_id) : undefined);
+    res.json(slots.map(s => s.heure));
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
 
-    // Get existing RDVs for that date/service via raw SQL (DATE() function)
-    const dateStr = String(date);
-    const serviceFilter = service_id ? Prisma.sql`AND service_id = ${Number(service_id)}` : Prisma.empty;
-    const existing = await prisma.$queryRaw<Array<{ date_rdv: Date }>>`
-      SELECT date_rdv FROM rendez_vous
-      WHERE ${localDay(Prisma.sql`date_rdv`)} = ${dateStr}::date
-        AND statut NOT IN ('annule', 'absent')
-        ${serviceFilter}
-    `;
-    const taken = existing.map(r => {
-      const d = new Date(r.date_rdv);
-      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    });
+// Free times of a day, each with the doctor who takes it (public).
+router.get('/disponibilites', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { service_id, date } = req.query;
+    if (!date) { res.status(400).json({ error: 'Date requise' }); return; }
+    res.json(await openSlotsForDay(String(date), service_id ? Number(service_id) : undefined));
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
 
-    // Generate slots 8h-17h, every 30min
-    const slots: string[] = [];
-    for (let h = 8; h < 17; h++) {
-      for (const m of ['00', '30']) {
-        const slot = `${String(h).padStart(2, '0')}:${m}`; // "08:30": "8:30" made an invalid date-time
-        if (!taken.includes(slot)) slots.push(slot);
-      }
-    }
+// The first free slot in the next 14 days, or null (public; front page).
+router.get('/prochain-creneau', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { service_id } = req.query;
+    res.json(await nextOpenSlot(service_id ? Number(service_id) : undefined));
+  } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
+});
 
-    res.json(slots);
+// Booking funnel. Anyone may report a step (counters only, no personal data).
+const funnelLimiter = rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
+router.post('/funnel', funnelLimiter, async (req: Request, res: Response): Promise<void> => {
+  const etape = String(req.body?.etape ?? '');
+  if (!(CLIENT_STEPS as readonly string[]).includes(etape)) { res.status(400).json({ error: 'Étape inconnue' }); return; }
+  try { await countFunnel(etape as typeof CLIENT_STEPS[number]); } catch (err) { console.error('[FUNNEL]', err); }
+  res.status(204).end();
+});
+
+router.get('/funnel', authenticate, authorize('admin'), async (req: Request, res: Response): Promise<void> => {
+  try {
+    res.json(await funnelReport(Number(req.query.jours) || 30));
   } catch (err) { res.status(500).json({ error: 'Erreur serveur' }); }
 });
 
@@ -195,6 +206,7 @@ router.get('/creneaux', async (req: Request, res: Response): Promise<void> => {
 router.get('/services', async (_req: Request, res: Response): Promise<void> => {
   try {
     const rows = await prisma.service.findMany({
+      where: { actif: true }, // a closed service takes no bookings
       select: { id: true, nom: true },
       orderBy: { nom: 'asc' },
     });
@@ -249,6 +261,7 @@ router.post('/rdv', portalAuth, validate(bookRendezVousPortalSchema), async (req
         motif: n(motif) as string | null,
       },
     });
+    countFunnel('confirme').catch(err => console.error('[FUNNEL]', err));
     res.status(201).json(created);
   } catch (err) {
     if (isSlotTakenError(err)) { res.status(409).json({ error: 'Ce créneau vient d\'être pris, choisissez-en un autre', code: 'CRENEAU_PRIS' }); return; }

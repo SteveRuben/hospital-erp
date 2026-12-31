@@ -240,6 +240,30 @@ test('moving an appointment onto a taken slot is refused', async () => {
   await ok(await api.reception1!.put(`/api/rendezvous/${ids.rdv}`, { data: { patient_id: ids.patient, medecin_id: ids.doctor, date_rdv: `${MONDAY}T10:30`, motif: 'Contrôle paludisme' } }));
 });
 
+test('the portal offers the doctor\'s real free times, each with its doctor', async () => {
+  type Slot = { heure: string; medecin_id: number | null };
+  // That Monday's morning is fully booked by now.
+  expect(await ok<Slot[]>(await api.reception1!.get(`/api/portail/disponibilites?date=${MONDAY}`))).toEqual([]);
+  // The next Monday: his whole morning, nothing after noon.
+  const [y, m, d] = MONDAY.split('-').map(Number);
+  const following = new Date(Date.UTC(y, m - 1, d + 7)).toISOString().slice(0, 10);
+  const slots = await ok<Slot[]>(await api.reception1!.get(`/api/portail/disponibilites?date=${following}`));
+  expect(slots.map(s => s.heure)).toEqual(['08:00', '08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '11:30']);
+  expect(slots.every(s => s.medecin_id === ids.doctor)).toBe(true);
+});
+
+test('search engines and agents read the hospital and how to book, without JavaScript', async ({ request }) => {
+  const html = await (await request.get(`${BASE}/`)).text();
+  expect(html).toMatch(/<title>[^<]+— Prendre rendez-vous en ligne/);
+  expect(html).toContain('<meta name="description"');
+  expect(html).toContain('"@type":"Hospital"');
+  expect(html).toContain('Prochain créneau libre');
+  const staff = await request.get(`${BASE}/app/patients`);
+  expect(staff.headers()['x-robots-tag']).toBe('noindex, nofollow');
+  expect(await (await request.get(`${BASE}/robots.txt`)).text()).toContain('Disallow: /app');
+  expect(await (await request.get(`${BASE}/llms.txt`)).text()).toContain('/api/portail/disponibilites');
+});
+
 test('an appointment goes planned → confirmed → in progress → done, and not back', async () => {
   await ok(await api.reception1!.put(`/api/rendezvous/${ids.rdv}/statut`, { data: { statut: 'confirme' } }));
   await ok(await api['dr.martin']!.put(`/api/rendezvous/${ids.rdv}/statut`, { data: { statut: 'en_cours' } }));
