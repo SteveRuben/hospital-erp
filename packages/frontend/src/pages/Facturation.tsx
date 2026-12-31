@@ -8,6 +8,7 @@ import { useBranding } from '../components/BrandingProvider';
 import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import { buildPaymentReceiptHtml } from '../lib/receipt';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface RefItem { code: string; libelle: string }
 type PaymentMode = 'mobile_money' | 'carte' | 'virement' | 'especes' | 'assurance';
@@ -163,7 +164,7 @@ export default function Facturation() {
                 <strong>{t('billing.payment_saved')}</strong>
                 <div className="notice-detail">
                   {t('billing.paid_by', { label: lastPayment.libelle, amount: fmt(lastPayment.montant), mode: lastPayment.mode })}
-                  <span className="text-muted notice-time">{lastPayment.at.toLocaleTimeString(intlLocale())}</span>
+                  <span className="text-muted notice-time">{lastPayment.at.toLocaleTimeString(intlLocale(), inTz())}</span>
                 </div>
               </div>
               <button className="btn-ghost btn-sm" onClick={() => setLastPayment(null)} title={t('common.close')} aria-label={t('common.close')}>
@@ -184,7 +185,7 @@ export default function Facturation() {
                   <td>{item.patient_telephone || '-'}</td>
                   <td><StatusBadge tone={item.entity_type === 'examen' ? 'progress' : 'neutral'}>{t(`billing.kind.${item.entity_type}`)}</StatusBadge></td>
                   <td>{item.label}</td>
-                  <td>{new Date(item.date).toLocaleDateString(intlLocale())}</td>
+                  <td>{new Date(item.date).toLocaleDateString(intlLocale(), inTz())}</td>
                   <td className="fw-600">{item.montant ? fmt(Number(item.montant)) : '-'}</td>
                   <td>
                     {item.entity_type === 'examen' ? (
@@ -220,7 +221,7 @@ export default function Facturation() {
           <tbody>{factures.map((f: any) => (
             <tr key={f.id} className="row-link" onClick={() => viewDetail(f.id)}>
               <td className="fw-600"><button className="link-button" onClick={(e) => { e.stopPropagation(); viewDetail(f.id); }}>{f.numero}</button></td>
-              <td>{new Date(f.date_facture).toLocaleDateString(intlLocale())}</td><td>{f.patient_prenom} {f.patient_nom}</td>
+              <td>{new Date(f.date_facture).toLocaleDateString(intlLocale(), inTz())}</td><td>{f.patient_prenom} {f.patient_nom}</td>
               <td>{fmt(parseFloat(f.montant_total))}</td><td className="text-success">{fmt(parseFloat(f.montant_paye))}</td><td className="text-danger">{fmt(reste(f))}</td>
               <td>{statusBadge(f.statut)}</td>
               <td onClick={e => e.stopPropagation()}><button className="btn-icon" onClick={() => printFacture(f.id)} title={t('billing.print')} aria-label={t('billing.print')}><i className="bi bi-printer"></i></button></td>
@@ -244,7 +245,7 @@ export default function Facturation() {
             <div className="detail-head mb-2">
               <div>
                 <h3 className="section-title">{t('billing.invoice_no', { numero: detail.numero })}</h3>
-                <p className="text-muted">{detail.patient_prenom} {detail.patient_nom} — {new Date(detail.date_facture).toLocaleDateString(intlLocale())}</p>
+                <p className="text-muted">{detail.patient_prenom} {detail.patient_nom} — {new Date(detail.date_facture).toLocaleDateString(intlLocale(), inTz())}</p>
               </div>
               <div className="d-flex gap-1 flex-wrap align-center">
                 {statusBadge(detail.statut)}
@@ -274,7 +275,7 @@ export default function Facturation() {
                   <th>{t('receipt.received_by')}</th><th>{t('receipt.notes')}</th><th><span className="sr-only">{t('common.actions')}</span></th>
                 </tr></thead>
                 <tbody>{detail.paiements.map((p: any, idx: number) => <tr key={p.id}>
-                  <td>{new Date(p.date_paiement).toLocaleString(intlLocale())}</td>
+                  <td>{new Date(p.date_paiement).toLocaleString(intlLocale(), inTz())}</td>
                   <td className="text-success fw-600">{fmt(parseFloat(p.montant))}</td>
                   <td><StatusBadge tone="neutral">{modeLabel(p.mode_paiement)}</StatusBadge></td>
                   <td className="text-small">{p.reference || '-'}</td>

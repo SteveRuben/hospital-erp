@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import { getBranding, type Branding } from '../services/api';
+import { setHospitalTimeZone } from '../lib/hospitalTime';
 
 interface BrandingContextValue {
   branding: Branding;
@@ -43,6 +44,8 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     try {
       const { data } = await getBranding();
+      // Before setBranding, so the re-render already shows hospital time.
+      setHospitalTimeZone(data.timezone);
       setBranding(data);
       apply(data);
     } catch {

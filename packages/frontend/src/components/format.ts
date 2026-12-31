@@ -12,6 +12,7 @@ import { useCallback } from 'react';
 import { parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js';
 import { intlLocale } from '../i18n';
 import { useBranding } from './BrandingProvider';
+import { inTz } from '../lib/hospitalTime';
 
 /**
  * Format a raw phone string into national or international form depending on
@@ -67,5 +68,5 @@ export function useMoney(): (amount: number | string | null | undefined) => stri
 export function formatDate(value: Date | string | number | null | undefined, opts?: Intl.DateTimeFormatOptions): string {
   if (value === null || value === undefined || value === '') return '';
   const d = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(intlLocale(), opts);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(intlLocale(), inTz(opts));
 }

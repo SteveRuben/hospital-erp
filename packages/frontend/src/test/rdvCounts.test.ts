@@ -18,4 +18,8 @@ describe('appointment counters', () => {
     const c = rdvCounts([rdv('2026-12-29T09:00', 'confirme'), rdv('2026-12-29T10:00', 'en_cours'), rdv('2026-12-29T11:00', 'confirme')], today);
     expect(c).toEqual({ today: 3, confirmed: 2, inProgress: 1, upcoming: 0 });
   });
+  it('an appointment at 00:30 hospital time counts on its hospital day', () => {
+    // 23:30 UTC on the 28th = 00:30 on the 29th at the hospital.
+    expect(rdvCounts([rdv('2026-12-28T23:30:00.000Z')], today).today).toBe(1);
+  });
 });

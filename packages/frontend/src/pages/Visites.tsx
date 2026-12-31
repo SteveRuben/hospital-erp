@@ -7,6 +7,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Service } from '../types';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface RefItem { code: string; libelle: string }
 interface Visite { id: number; patient_id: number; patient_nom: string; patient_prenom: string; service_nom: string | null; type_visite: string; date_debut: string }
@@ -88,7 +89,7 @@ export default function Visites() {
               <td className="fw-600"><Link to={`/app/patients/${v.patient_id}`}>{v.patient_prenom} {v.patient_nom}</Link></td>
               <td>{v.service_nom || '-'}</td>
               <td><StatusBadge tone={TYPE_TONE[v.type_visite] ?? 'neutral'}>{labelFor(v.type_visite)}</StatusBadge></td>
-              <td>{new Date(v.date_debut).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</td>
+              <td>{new Date(v.date_debut).toLocaleTimeString(intlLocale(), inTz({ hour: '2-digit', minute: '2-digit' }))}</td>
               <td>{elapsed(v.date_debut)}</td>
               <td><button className="btn-ghost btn-sm" onClick={() => handleTerminer(v)}><i className="bi bi-check2"></i> {t('visits.end')}</button></td>
             </tr>

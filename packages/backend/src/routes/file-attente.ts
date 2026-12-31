@@ -6,6 +6,7 @@ import { Prisma, FileAttenteStatut } from '@prisma/client';
 import { patientAccessScope } from '../services/access-control.js';
 import { scopePatientSql } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
+import { hospitalToday, localDay } from '../config/timezone.js';
 
 const router = Router();
 
@@ -33,7 +34,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
       FROM file_attente f
       LEFT JOIN patients p ON f.patient_id = p.id
       LEFT JOIN services s ON f.service_id = s.id
-      WHERE DATE(f.date_arrivee) = CURRENT_DATE
+      WHERE ${localDay(Prisma.sql`f.date_arrivee`)} = ${hospitalToday()}::date
       ${serviceFilter}
       ${statutFilter}
       ${patientFilter}
@@ -52,7 +53,7 @@ router.post('/', authenticate, authorize('admin', 'medecin', 'reception'), valid
     const orderResult = await prisma.$queryRaw<Array<{ next_order: number }>>`
       SELECT COALESCE(MAX(numero_ordre), 0) + 1 as next_order
       FROM file_attente
-      WHERE service_id = ${Number(service_id)} AND DATE(date_arrivee) = CURRENT_DATE
+      WHERE service_id = ${Number(service_id)} AND ${localDay(Prisma.sql`date_arrivee`)} = ${hospitalToday()}::date
     `;
     const numero_ordre = Number(orderResult[0].next_order);
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
@@ -105,13 +106,13 @@ router.delete('/:id', authenticate, authorize('admin', 'reception'), async (req:
 router.get('/stats', authenticate, async (_req: AuthRequest, res: Response): Promise<void> => {
   try {
     const [enAttente, enCours, termines, parService] = await Promise.all([
-      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint as total FROM file_attente WHERE statut = 'en_attente' AND DATE(date_arrivee) = CURRENT_DATE`,
-      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint as total FROM file_attente WHERE statut = 'en_cours' AND DATE(date_arrivee) = CURRENT_DATE`,
-      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint as total FROM file_attente WHERE statut = 'termine' AND DATE(date_arrivee) = CURRENT_DATE`,
+      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint as total FROM file_attente WHERE statut = 'en_attente' AND ${localDay(Prisma.sql`date_arrivee`)} = ${hospitalToday()}::date`,
+      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint as total FROM file_attente WHERE statut = 'en_cours' AND ${localDay(Prisma.sql`date_arrivee`)} = ${hospitalToday()}::date`,
+      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint as total FROM file_attente WHERE statut = 'termine' AND ${localDay(Prisma.sql`date_arrivee`)} = ${hospitalToday()}::date`,
       prisma.$queryRaw<Array<{ nom: string; en_attente: bigint }>>`
         SELECT s.nom, COUNT(f.id)::bigint as en_attente
         FROM services s
-        LEFT JOIN file_attente f ON f.service_id = s.id AND f.statut = 'en_attente' AND DATE(f.date_arrivee) = CURRENT_DATE
+        LEFT JOIN file_attente f ON f.service_id = s.id AND f.statut = 'en_attente' AND ${localDay(Prisma.sql`f.date_arrivee`)} = ${hospitalToday()}::date
         GROUP BY s.id, s.nom
         ORDER BY en_attente DESC
       `,

@@ -5,6 +5,8 @@ import { asyncHandler } from '../middleware/asyncHandler.js';
 import { patientAccessScope } from '../services/access-control.js';
 import { scopeRelationWhere, scopePatientWhere, siteScope } from '../services/patient-scope.js';
 import { facilityScope, facilityWhere } from '../services/facility-scope.js';
+import { Prisma } from '@prisma/client';
+import { hospitalToday, firstOfNextMonth, localDay } from '../config/timezone.js';
 
 const router = Router();
 
@@ -142,7 +144,7 @@ router.get('/garde', authenticate, asyncHandler(async (req: AuthRequest, res) =>
 }));
 
 router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
-  const today = new Date().toISOString().split('T')[0];
+  const today = hospitalToday();
     const currentMonthStart = `${today.slice(0, 7)}-01`;
     // ?month=YYYY-MM lets the dashboard's "caisse du mois" section browse a
     // past month (defaults to the current one). Bounding the upper end
@@ -154,7 +156,7 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
       : today.slice(0, 7);
     const startOfMonth = `${monthParam}-01`;
     const [moisAnnee, moisNum] = monthParam.split('-').map(Number);
-    const endOfMonth = new Date(moisAnnee, moisNum, 1).toISOString().split('T')[0]; // 1er du mois suivant (exclusif)
+    const endOfMonth = firstOfNextMonth(moisAnnee, moisNum); // 1er du mois suivant (exclusif)
     const scope = facilityScope(req.user!, req.headers['x-facility-id']);
     const facilityFilter = scope.kind === 'restricted' ? scope.facilityId : null;
 
@@ -177,7 +179,7 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
       facilityFilter
         ? prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint AS total FROM patients WHERE created_at >= ${currentMonthStart}::timestamp AND facility_id = ${facilityFilter}`
         : prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint AS total FROM patients WHERE created_at >= ${currentMonthStart}::timestamp`,
-      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint AS total FROM consultations WHERE DATE(date_consultation) = ${today}::date`,
+      prisma.$queryRaw<Array<{ total: bigint }>>`SELECT COUNT(*)::bigint AS total FROM consultations WHERE ${localDay(Prisma.sql`date_consultation`)} = ${today}::date`,
       prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM recettes WHERE date_recette = ${today}::date`,
       prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM depenses WHERE date_depense = ${today}::date`,
       prisma.$queryRaw<Array<{ total: string }>>`SELECT COALESCE(SUM(montant), 0)::text AS total FROM recettes WHERE date_recette >= ${startOfMonth}::date AND date_recette < ${endOfMonth}::date`,
@@ -186,7 +188,7 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
       prisma.$queryRaw<Array<{ nom: string; nb_consultations: bigint }>>`
         SELECT s.nom, COUNT(c.id)::bigint AS nb_consultations
         FROM services s
-        LEFT JOIN consultations c ON c.service_id = s.id AND DATE(c.date_consultation) = ${today}::date
+        LEFT JOIN consultations c ON c.service_id = s.id AND ${localDay(Prisma.sql`c.date_consultation`)} = ${today}::date
         GROUP BY s.id, s.nom
         ORDER BY nb_consultations DESC
         LIMIT 5
@@ -195,7 +197,7 @@ router.get('/', authenticate, asyncHandler(async (req: AuthRequest, res) => {
       prisma.$queryRaw<Array<{ nom: string | null; prenom: string | null; specialite: string | null; nb_consultations: bigint }>>`
         SELECT m.nom, m.prenom, m.specialite, COUNT(c.id)::bigint AS nb_consultations
         FROM users m
-        LEFT JOIN consultations c ON c.medecin_id = m.id AND DATE(c.date_consultation) = ${today}::date
+        LEFT JOIN consultations c ON c.medecin_id = m.id AND ${localDay(Prisma.sql`c.date_consultation`)} = ${today}::date
         WHERE m.role = 'medecin'
         GROUP BY m.id, m.nom, m.prenom, m.specialite
         ORDER BY nb_consultations DESC

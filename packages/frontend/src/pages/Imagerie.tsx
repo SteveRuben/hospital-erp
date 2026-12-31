@@ -6,6 +6,7 @@ import api from '../services/api';
 import type { Medecin } from '../types';
 import { intlLocale, t } from '../i18n';
 import { imageFilePath, openPatientFile, usePatientFileUrl } from '../lib/patientFiles';
+import { inTz } from '../lib/hospitalTime';
 
 interface RefItem { code: string; libelle: string }
 interface ImageRow {
@@ -73,7 +74,7 @@ export default function Imagerie() {
 
   const download = (image: ImageRow) =>
     openPatientFile(imageFilePath(image.id)).catch(() => showSnackbar(t('files.open_error'), 'error'));
-  const day = (v: string) => new Date(v).toLocaleDateString(intlLocale());
+  const day = (v: string) => new Date(v).toLocaleDateString(intlLocale(), inTz());
 
   return (
     <div>

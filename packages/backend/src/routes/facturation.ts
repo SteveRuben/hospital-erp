@@ -6,6 +6,7 @@ import { Prisma, FactureStatut } from '@prisma/client';
 import { canTransition } from '../services/workflow.js';
 import { billPaiement } from '../services/billing.js';
 import { FINANCE_READ } from '../config/rbac.js';
+import { hospitalToday, localDay } from '../config/timezone.js';
 
 const router = Router();
 
@@ -190,10 +191,10 @@ router.post('/factures', authenticate, authorize('admin', 'comptable'), validate
     const { patient_id, lignes, notes } = req.body;
     // Generate invoice number
     const [countRow] = await prisma.$queryRaw<Array<{ c: bigint }>>`
-      SELECT COUNT(*)::bigint as c FROM factures WHERE DATE(created_at) = CURRENT_DATE
+      SELECT COUNT(*)::bigint as c FROM factures WHERE ${localDay(Prisma.sql`created_at`)} = ${hospitalToday()}::date
     `;
     const c = Number(countRow.c);
-    const num = `FAC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(c + 1).padStart(4, '0')}`;
+    const num = `FAC-${hospitalToday().replace(/-/g, '')}-${String(c + 1).padStart(4, '0')}`;
     const typedLignes = lignes as Array<{ tarif_id?: number; libelle: string; quantite?: number; prix_unitaire: number }>;
     const montant_total = typedLignes.reduce((s, l) => s + l.prix_unitaire * (l.quantite || 1), 0);
 

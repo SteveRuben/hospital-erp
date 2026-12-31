@@ -7,6 +7,7 @@ import type { Recette, Depense, SortieFonds, ClotureCaisse, Service, Bilan } fro
 import { useMoney } from '../components/format';
 import { StatusBadge } from '../components/StatusBadge';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 const errorOf = (err: unknown) => (err as { response?: { data?: { error?: string } } }).response?.data?.error;
 
@@ -109,7 +110,7 @@ export default function Finances() {
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
-  const date = (v: string) => new Date(v).toLocaleDateString(intlLocale());
+  const date = (v: string) => new Date(v).toLocaleDateString(intlLocale(), inTz());
   const who = (p?: string | null, n?: string | null) => [p, n].filter(Boolean).join(' ');
   const modeLabel = (code?: string | null) =>
     modesPaiement.find(m => m.code.toLowerCase() === String(code ?? '').toLowerCase())?.libelle ?? (code ? t(`billing.mode.${code}`) : '-');

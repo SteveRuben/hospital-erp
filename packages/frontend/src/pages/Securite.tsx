@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import api from '../services/api';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface Posture {
   encryption: { enabled: boolean; keyConfigured: boolean };
@@ -117,7 +118,7 @@ export default function Securite() {
             <tbody>
               {posture.audit.recentEntries.map(entry => (
                 <tr key={entry.id}>
-                  <td className="nowrap">{new Date(entry.createdAt).toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td>
+                  <td className="nowrap">{new Date(entry.createdAt).toLocaleString(intlLocale(), inTz({ day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
                   <td>{entry.username || '-'}</td>
                   <td><span className={`tag ${ACTION_TAG[entry.action] || 'tag-gray'}`}>{entry.action}</span></td>
                   <td className="text-muted">{entry.tableName || '-'}</td>

@@ -6,6 +6,7 @@ import { REPORTS_READ } from '../config/rbac.js';
 import { facilityScope } from '../services/facility-scope.js';
 import { patientAccessScope } from '../services/access-control.js';
 import { scopePatientSql } from '../services/patient-scope.js';
+import { hospitalToday, localTimestamp } from '../config/timezone.js';
 
 const router = Router();
 
@@ -31,10 +32,10 @@ const patientsOf = async (req: AuthRequest, column: string): Promise<Prisma.Sql>
 router.get('/patients-periode', authenticate, authorize(...REPORTS_READ), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: bigint }>>`
-      SELECT TO_CHAR(created_at, 'YYYY-MM') as mois, COUNT(*)::bigint as total
+      SELECT TO_CHAR(${localTimestamp(Prisma.sql`created_at`)}, 'YYYY-MM') as mois, COUNT(*)::bigint as total
       FROM patients
       WHERE archived = FALSE ${await patientsOf(req, 'id')}
-      GROUP BY TO_CHAR(created_at, 'YYYY-MM')
+      GROUP BY mois
       ORDER BY mois DESC
       LIMIT 12
     `;
@@ -78,8 +79,8 @@ router.get('/recettes-mensuelles', authenticate, authorize(...REPORTS_READ), asy
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: string | number }>>`
       SELECT TO_CHAR(date_recette, 'YYYY-MM') as mois, SUM(montant) as total
       FROM recettes
-      WHERE date_recette >= CURRENT_DATE - INTERVAL '12 months' ${moneySite(req, 'facility_id')}
-      GROUP BY TO_CHAR(date_recette, 'YYYY-MM')
+      WHERE date_recette >= ${hospitalToday()}::date - INTERVAL '12 months' ${moneySite(req, 'facility_id')}
+      GROUP BY mois
       ORDER BY mois
     `;
     res.json(rows.map(r => ({ mois: r.mois, total: Number(r.total) })));
@@ -92,8 +93,8 @@ router.get('/depenses-mensuelles', authenticate, authorize(...REPORTS_READ), asy
     const rows = await prisma.$queryRaw<Array<{ mois: string; total: string | number }>>`
       SELECT TO_CHAR(date_depense, 'YYYY-MM') as mois, SUM(montant) as total
       FROM depenses
-      WHERE date_depense >= CURRENT_DATE - INTERVAL '12 months' ${moneySite(req, 'facility_id')}
-      GROUP BY TO_CHAR(date_depense, 'YYYY-MM')
+      WHERE date_depense >= ${hospitalToday()}::date - INTERVAL '12 months' ${moneySite(req, 'facility_id')}
+      GROUP BY mois
       ORDER BY mois
     `;
     res.json(rows.map(r => ({ mois: r.mois, total: Number(r.total) })));
@@ -188,8 +189,8 @@ router.get('/labo-par-periode', authenticate, authorize(...REPORTS_READ), async 
                  COUNT(*)::bigint AS nb,
                  COALESCE(SUM(montant), 0) AS revenus
           FROM examens
-          WHERE date_examen >= COALESCE(${from}, CURRENT_DATE - (${defaultIntervalSql[granularity]})::interval)
-            AND date_examen <= COALESCE(${to}, CURRENT_DATE)
+          WHERE date_examen >= COALESCE(${from}, ${hospitalToday()}::date - (${defaultIntervalSql[granularity]})::interval)
+            AND date_examen <= COALESCE(${to}, ${hospitalToday()}::date)
             AND type_examen = ${typeFilter} ${patients}
           GROUP BY period, type_examen
           ORDER BY period DESC, nb DESC
@@ -200,8 +201,8 @@ router.get('/labo-par-periode', authenticate, authorize(...REPORTS_READ), async 
                  COUNT(*)::bigint AS nb,
                  COALESCE(SUM(montant), 0) AS revenus
           FROM examens
-          WHERE date_examen >= COALESCE(${from}, CURRENT_DATE - (${defaultIntervalSql[granularity]})::interval)
-            AND date_examen <= COALESCE(${to}, CURRENT_DATE) ${patients}
+          WHERE date_examen >= COALESCE(${from}, ${hospitalToday()}::date - (${defaultIntervalSql[granularity]})::interval)
+            AND date_examen <= COALESCE(${to}, ${hospitalToday()}::date) ${patients}
           GROUP BY period, type_examen
           ORDER BY period DESC, nb DESC
         `;
@@ -251,7 +252,7 @@ router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_REA
     const patients = await patientsOf(req, 'c.patient_id');
     const rows = serviceFilter !== null
       ? await prisma.$queryRaw<Array<{ period: string; service_id: number; service_nom: string; patients: bigint }>>`
-          SELECT TO_CHAR(DATE_TRUNC(${granularity}, c.date_consultation), ${dateFormat}) AS period,
+          SELECT TO_CHAR(DATE_TRUNC(${granularity}, ${localTimestamp(Prisma.sql`c.date_consultation`)}), ${dateFormat}) AS period,
                  s.id AS service_id,
                  s.nom AS service_nom,
                  COUNT(DISTINCT c.patient_id)::bigint AS patients
@@ -264,7 +265,7 @@ router.get('/patients-by-service-period', authenticate, authorize(...REPORTS_REA
           ORDER BY period DESC, patients DESC
         `
       : await prisma.$queryRaw<Array<{ period: string; service_id: number; service_nom: string; patients: bigint }>>`
-          SELECT TO_CHAR(DATE_TRUNC(${granularity}, c.date_consultation), ${dateFormat}) AS period,
+          SELECT TO_CHAR(DATE_TRUNC(${granularity}, ${localTimestamp(Prisma.sql`c.date_consultation`)}), ${dateFormat}) AS period,
                  s.id AS service_id,
                  s.nom AS service_nom,
                  COUNT(DISTINCT c.patient_id)::bigint AS patients

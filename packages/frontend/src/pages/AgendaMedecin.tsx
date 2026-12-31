@@ -9,6 +9,7 @@ import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 // 0=dimanche … 6=samedi (convention Date.getDay()). Affichés lundi → dimanche.
 const DAYS = [1, 2, 3, 4, 5, 6, 0];
@@ -83,7 +84,7 @@ export default function AgendaMedecin() {
   };
 
   const removeException = async (ex: AgendaException) => {
-    if (!(await confirm({ message: t('agenda.exception_delete_confirm', { date: new Date(ex.date).toLocaleDateString(intlLocale()) }), variant: 'danger' }))) return;
+    if (!(await confirm({ message: t('agenda.exception_delete_confirm', { date: new Date(ex.date).toLocaleDateString(intlLocale(), inTz()) }), variant: 'danger' }))) return;
     try { await deleteMedecinException(medecinId, ex.id); void load(); }
     catch (err) { showSnackbar(errorOf(err) || t('common.save_error'), 'error'); }
   };
@@ -171,7 +172,7 @@ export default function AgendaMedecin() {
           <tbody>
             {exceptions.map(ex => (
               <tr key={ex.id}>
-                <td>{new Date(ex.date).toLocaleDateString(intlLocale())}</td>
+                <td>{new Date(ex.date).toLocaleDateString(intlLocale(), inTz())}</td>
                 <td><StatusBadge tone={ex.type === 'absence' ? 'urgent' : 'done'}>{t(`agenda.type.${ex.type}`)}</StatusBadge></td>
                 <td>{ex.heure_debut && ex.heure_fin ? `${ex.heure_debut}–${ex.heure_fin}` : t('agenda.all_day')}</td>
                 <td>{ex.motif || '-'}</td>

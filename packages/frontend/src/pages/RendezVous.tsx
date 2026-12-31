@@ -7,6 +7,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { intlLocale, t } from '../i18n';
 import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import { rdvCounts } from '../lib/rdvCounts';
+import { inTz, hospitalDay } from '../lib/hospitalTime';
 
 // Appointment status → shared tone; labels are appointment.status.<value>.
 const STATUS_TONE: Record<string, StatusTone> = {
@@ -30,7 +31,7 @@ export default function RendezVous() {
 
   // Vue : liste classique ou planning (médecins × RDV + disponibilités d'un jour).
   const [view, setView] = useState<'liste' | 'planning'>('liste');
-  const [planningDate, setPlanningDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [planningDate, setPlanningDate] = useState(() => hospitalDay());
   const [planningSlots, setPlanningSlots] = useState<Record<number, string[]>>({});
   const [loadingPlanning, setLoadingPlanning] = useState(false);
 
@@ -78,7 +79,7 @@ export default function RendezVous() {
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
-  const counts = rdvCounts(rdvs, new Date().toISOString().split('T')[0]);
+  const counts = rdvCounts(rdvs, hospitalDay());
 
   return (
     <div>
@@ -105,7 +106,7 @@ export default function RendezVous() {
             {loadingPlanning && <span className="text-muted text-sm">{t('common.loading')}</span>}
           </div>
           {(() => {
-            const dayRdvs = rdvs.filter(r => String(r.date_rdv).startsWith(planningDate));
+            const dayRdvs = rdvs.filter(r => hospitalDay(r.date_rdv) === planningDate);
             return medecins.map(m => {
               const booked = dayRdvs
                 .filter(r => (r as any).medecin_id === m.id && r.statut !== 'annule')
@@ -121,7 +122,7 @@ export default function RendezVous() {
                     {booked.map(r => (
                       <span key={r.id} title={`${r.patient_prenom ?? ''} ${r.patient_nom ?? ''} — ${statusLabel(r.statut)}`}>
                         <StatusBadge tone="progress">
-                          <i className="bi bi-calendar-check"></i> {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })} {r.patient_prenom} {r.patient_nom}
+                          <i className="bi bi-calendar-check"></i> {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), inTz({ hour: '2-digit', minute: '2-digit' }))} {r.patient_prenom} {r.patient_nom}
                         </StatusBadge>
                       </span>
                     ))}
@@ -149,7 +150,7 @@ export default function RendezVous() {
             <tr key={r.id}>
               <td>
                 <div className="cell-badges">
-                  {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), inTz({ hour: '2-digit', minute: '2-digit' }))}
                   {(r as any).priorite === 'urgent' && <StatusBadge tone="urgent">{t('priority.urgent')}</StatusBadge>}
                   {(r as any).priorite === 'prioritaire' && <StatusBadge tone="waiting">{t('priority.prioritaire')}</StatusBadge>}
                 </div>

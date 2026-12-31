@@ -5,6 +5,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import type { Consultation } from '../types';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 /** Consultation status → shared status tone (same colours as every page). */
 const STATUS_TONE: Record<string, StatusTone> = { en_cours: 'progress', terminee: 'done', annulee: 'cancelled' };
@@ -49,7 +50,7 @@ export default function Consultations() {
           <tbody>
             {consultations.map((c: any) => (
               <tr key={c.id}>
-                <td>{new Date(c.date_consultation).toLocaleDateString(intlLocale())}</td>
+                <td>{new Date(c.date_consultation).toLocaleDateString(intlLocale(), inTz())}</td>
                 <td>{c.patient_prenom} {c.patient_nom}</td>
                 <td>{t('common.dr_name', { name: `${c.medecin_prenom ?? ''} ${c.medecin_nom ?? ''}`.trim() })}</td>
                 <td>{c.service_nom || '-'}</td>

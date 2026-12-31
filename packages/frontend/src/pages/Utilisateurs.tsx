@@ -12,6 +12,7 @@ import { passwordValid } from '../lib/passwordRules';
 import { ROLES, ROLE_TAG } from '../lib/roles';
 import type { User } from '../types';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface AdminUser extends User { suspended?: boolean; suspended_at?: string | null; created_at?: string }
 const errorOf = (err: unknown) => (err as { response?: { data?: { error?: string } } }).response?.data?.error;
@@ -106,7 +107,7 @@ export default function Utilisateurs() {
                 <td>{u.prenom}</td>
                 <td><span className={`tag ${ROLE_TAG[u.role] || 'tag-gray'}`}>{roleLabel(u.role)}</span></td>
                 <td>{u.suspended
-                  ? <span title={u.suspended_at ? t('users.suspended_at', { date: new Date(u.suspended_at).toLocaleString(intlLocale()) }) : undefined}><StatusBadge tone="urgent">{t('users.suspended')}</StatusBadge></span>
+                  ? <span title={u.suspended_at ? t('users.suspended_at', { date: new Date(u.suspended_at).toLocaleString(intlLocale(), inTz()) }) : undefined}><StatusBadge tone="urgent">{t('users.suspended')}</StatusBadge></span>
                   : <StatusBadge tone="done">{t('common.active_m')}</StatusBadge>}</td>
                 <td>{u.telephone || '-'}</td>
                 <td>{formatDate(u.created_at) || '-'}</td>
@@ -207,7 +208,7 @@ function ActivityDrawer({ target, onClose }: { target: AdminUser; onClose: () =>
                 <tbody>
                   {entries.map(e => (
                     <tr key={e.id}>
-                      <td className="nowrap">{new Date(e.createdAt).toLocaleString(intlLocale())}</td>
+                      <td className="nowrap">{new Date(e.createdAt).toLocaleString(intlLocale(), inTz())}</td>
                       <td>{e.direction === 'by'
                         ? <span className="tag tag-blue" title={t('users.by_hint')}>{t('users.by')}</span>
                         : <span className="tag tag-purple" title={t('users.on_hint', { name: `${e.actor_prenom ?? ''} ${e.actor_nom ?? e.actor_username ?? '?'}`.trim() })}>{t('users.on')}</span>}</td>

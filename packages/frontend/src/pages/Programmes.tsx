@@ -6,6 +6,7 @@ import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface Programme { id: number; nom: string; description: string | null; type_programme: string | null; nb_patients: number }
 interface Enrolled { id: number; patient_id: number; nom: string; prenom: string; sexe: string | null; telephone: string | null; date_inscription: string; statut: string }
@@ -101,7 +102,7 @@ export default function Programmes() {
                       <td className="fw-600"><Link to={`/app/patients/${p.patient_id}`}>{p.prenom} {p.nom}</Link></td>
                       <td>{p.sexe === 'M' || p.sexe === 'F' ? t(`programmes.sex.${p.sexe}`) : '-'}</td>
                       <td>{p.telephone || '-'}</td>
-                      <td>{new Date(p.date_inscription).toLocaleDateString(intlLocale())}</td>
+                      <td>{new Date(p.date_inscription).toLocaleDateString(intlLocale(), inTz())}</td>
                       <td><StatusBadge tone={ENROL_TONE[p.statut] ?? 'urgent'}>{t(`programmes.status.${p.statut}`)}</StatusBadge></td>
                     </tr>
                   ))}

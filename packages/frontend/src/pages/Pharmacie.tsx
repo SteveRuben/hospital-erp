@@ -6,6 +6,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { useMoney } from '../components/format';
 import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 const MVT_TONE: Record<string, StatusTone> = { entree: 'done', sortie: 'progress', ajustement: 'waiting', perime: 'cancelled' };
 const MVT_STATUS_TONE: Record<string, StatusTone> = { valide: 'done', rejete: 'cancelled', en_attente: 'waiting' };
@@ -77,8 +78,8 @@ export default function Pharmacie() {
 
   if (loading) return <div className="loading"><div className="spinner"></div></div>;
 
-  const date = (v: string) => new Date(v).toLocaleDateString(intlLocale());
-  const dateTime = (v: string) => new Date(v).toLocaleString(intlLocale());
+  const date = (v: string) => new Date(v).toLocaleDateString(intlLocale(), inTz());
+  const dateTime = (v: string) => new Date(v).toLocaleString(intlLocale(), inTz());
 
   return (
     <div>

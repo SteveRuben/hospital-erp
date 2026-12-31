@@ -7,6 +7,7 @@ import { patientAccessScope, canAccessPatient } from '../services/access-control
 import { scopePatientSql } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
 import { checkMedecinAvailability } from '../services/medecin-availability.js';
+import { hospitalToday, localDay } from '../config/timezone.js';
 
 const router = Router();
 
@@ -39,7 +40,7 @@ router.get('/', authenticate, async (req: AuthRequest, res: Response): Promise<v
   try {
     const { date, medecin_id, service_id, statut } = req.query;
     const filters: Prisma.Sql[] = [];
-    if (date) filters.push(Prisma.sql`DATE(r.date_rdv) = ${String(date)}::date`);
+    if (date) filters.push(Prisma.sql`${localDay(Prisma.sql`r.date_rdv`)} = ${String(date)}::date`);
     if (medecin_id) filters.push(Prisma.sql`r.medecin_id = ${Number(medecin_id)}`);
     if (service_id) filters.push(Prisma.sql`r.service_id = ${Number(service_id)}`);
     if (statut && isValidRdvStatut(String(statut))) {
@@ -65,7 +66,7 @@ router.get('/today', authenticate, async (req: AuthRequest, res: Response): Prom
     const patientFilter = scopePatientSql(scope, Prisma.sql`r.patient_id`);
     const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
       ${baseSelect}
-      WHERE DATE(r.date_rdv) = CURRENT_DATE
+      WHERE ${localDay(Prisma.sql`r.date_rdv`)} = ${hospitalToday()}::date
       ${patientFilter}
       ORDER BY r.priorite ASC, r.date_rdv ASC
     `;

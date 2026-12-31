@@ -6,6 +6,8 @@
  * thin process entry point that boots the DB and starts listening.
  */
 
+// Must stay first: fixes the process time zone before any date is built.
+import './config/timezone.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';

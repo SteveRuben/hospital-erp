@@ -4,6 +4,7 @@ import { getPatientDuplicates, mergePatients } from '../services/api';
 import { useSnackbar } from '../components/Snackbar';
 import { useConfirm } from '../components/ConfirmDialog';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface Pair { id1: number; nom1: string; prenom1: string; dob1: string | null; tel1: string | null; id2: number; nom2: string; prenom2: string; dob2: string | null; tel2: string | null }
 const errorOf = (err: unknown) => (err as { response?: { data?: { error?: string } } }).response?.data?.error;
@@ -11,7 +12,7 @@ const errorOf = (err: unknown) => (err as { response?: { data?: { error?: string
 function Side({ id, nom, prenom, dob, tel, align }: { id: number; nom: string; prenom: string; dob: string | null; tel: string | null; align: 'start' | 'end' }) {
   const details = [
     t('merge.id', { id }),
-    dob ? t('merge.born', { date: new Date(dob).toLocaleDateString(intlLocale()) }) : null,
+    dob ? t('merge.born', { date: new Date(dob).toLocaleDateString(intlLocale(), inTz()) }) : null,
     tel,
   ].filter(Boolean).join(' · ');
   return (
