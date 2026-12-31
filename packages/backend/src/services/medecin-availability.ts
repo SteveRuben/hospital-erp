@@ -129,3 +129,26 @@ export async function listFreeSlots(medecinUserId: number, dateStr: string, dura
   }
   return slots;
 }
+
+/** Appointments are booked on 30-minute slots: two starting closer than this overlap. */
+export const RDV_SLOT_MINUTES = 30;
+
+/**
+ * Another active appointment of the same doctor overlapping `when`
+ * (starting less than RDV_SLOT_MINUTES before or after), or null.
+ * Cancelled and no-show appointments free their slot, as in listFreeSlots.
+ * `excludeId` leaves out the appointment being moved.
+ */
+export async function findRdvConflict(medecinUserId: number, when: Date, excludeId?: number): Promise<{ id: number; dateRdv: Date } | null> {
+  if (Number.isNaN(when.getTime())) return null;
+  const span = (RDV_SLOT_MINUTES * 60 - 1) * 1000;
+  return prisma.rendezVous.findFirst({
+    where: {
+      medecinId: medecinUserId,
+      dateRdv: { gte: new Date(when.getTime() - span), lte: new Date(when.getTime() + span) },
+      statut: { notIn: [RendezVousStatut.annule, RendezVousStatut.absent] },
+      ...(excludeId ? { id: { not: excludeId } } : {}),
+    },
+    select: { id: true, dateRdv: true },
+  });
+}

@@ -9,6 +9,7 @@ const router = Router();
 import { validate, requestOtpSchema, verifyOtpSchema, bookRendezVousPortalSchema } from '../middleware/validation.js';
 import { sendSms, sendEmail } from '../services/notification.js';
 import { localDay } from '../config/timezone.js';
+import { checkMedecinAvailability, findRdvConflict } from '../services/medecin-availability.js';
 
 // Portal tokens get their own key, derived from JWT_SECRET, and their own
 // audience: a staff token cannot be replayed here and a portal token cannot
@@ -219,6 +220,24 @@ router.post('/rdv', portalAuth, validate(bookRendezVousPortalSchema), async (req
   try {
     const { service_id, medecin_id, date_rdv, motif } = req.body;
     if (!date_rdv) { res.status(400).json({ error: 'Date requise' }); return; }
+    const when = new Date(date_rdv);
+    if (Number.isNaN(when.getTime()) || when.getTime() < Date.now()) {
+      res.status(400).json({ error: 'Choisissez un créneau à venir' });
+      return;
+    }
+    // Same rules as booking at the desk: within the doctor's hours, and not
+    // on a slot already taken. Before, the portal booked any time, any slot.
+    if (medecin_id) {
+      const dispo = await checkMedecinAvailability(Number(medecin_id), when);
+      if (!dispo.available) {
+        res.status(400).json({ error: `Médecin indisponible à ce créneau. ${dispo.reason ?? ''}`.trim(), code: 'MEDECIN_INDISPONIBLE' });
+        return;
+      }
+      if (await findRdvConflict(Number(medecin_id), when)) {
+        res.status(409).json({ error: 'Ce créneau vient d\'être pris, choisissez-en un autre', code: 'CRENEAU_PRIS' });
+        return;
+      }
+    }
 
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
     const created = await prisma.rendezVous.create({
@@ -226,7 +245,7 @@ router.post('/rdv', portalAuth, validate(bookRendezVousPortalSchema), async (req
         patientId: (req as any).patientId,
         medecinId: n(medecin_id) as number | null,
         serviceId: n(service_id) as number | null,
-        dateRdv: new Date(date_rdv),
+        dateRdv: when,
         motif: n(motif) as string | null,
       },
     });
