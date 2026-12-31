@@ -231,31 +231,37 @@ async function sumMouvements(scope: ReturnType<typeof facilityScope>, recetteDat
   return { recettes: Number(r.total), depenses: Number(d.total), sorties: Number(x.total) };
 }
 
-// Caisse : report (solde compté à la dernière clôture avant aujourd'hui + mouvements depuis)
-// + mouvements du jour.
+// Caisse : report = solde compté à la dernière clôture + mouvements saisis
+// depuis cette clôture mais datés d'avant aujourd'hui ; jour = mouvements
+// saisis depuis la clôture et datés d'aujourd'hui.
+//
+// La coupure est l'INSTANT de la clôture (created_at), pas sa date : un
+// encaissement fait après la clôture du jour entre dans la clôture suivante.
+// Avant, il restait affiché ce jour-là (déjà clôturé, 409) puis disparaissait
+// du report du lendemain, qui ne comptait que les mouvements datés d'après.
 async function computeCaisseJour(scope: ReturnType<typeof facilityScope>) {
   const today = hospitalToday();
   const clotureFacility = scope.kind === 'restricted'
-    ? Prisma.sql`AND facility_id = ${scope.facilityId}`
+    ? Prisma.sql`WHERE facility_id = ${scope.facilityId}`
     : Prisma.empty;
-  const [derniere] = await prisma.$queryRaw<Array<{ date_cloture: Date; solde_compte: string | number }>>`
-    SELECT date_cloture, solde_compte FROM clotures_caisse
-    WHERE date_cloture < ${today}::date ${clotureFacility}
-    ORDER BY date_cloture DESC, id DESC LIMIT 1`;
+  const [derniere] = await prisma.$queryRaw<Array<{ created_at: Date; solde_compte: string | number }>>`
+    SELECT created_at, solde_compte FROM clotures_caisse
+    ${clotureFacility}
+    ORDER BY created_at DESC, id DESC LIMIT 1`;
   const base = derniere ? Number(derniere.solde_compte) : 0;
-  const cutoff = derniere ? new Date(derniere.date_cloture).toISOString().split('T')[0] : '1900-01-01';
+  const depuis = derniere ? Prisma.sql`created_at > ${derniere.created_at}` : Prisma.sql`TRUE`;
   const avant = await sumMouvements(
     scope,
-    Prisma.sql`date_recette > ${cutoff}::date AND date_recette < ${today}::date`,
-    Prisma.sql`date_depense > ${cutoff}::date AND date_depense < ${today}::date`,
-    Prisma.sql`date_sortie > ${cutoff}::date AND date_sortie < ${today}::date`,
+    Prisma.sql`${depuis} AND date_recette < ${today}::date`,
+    Prisma.sql`${depuis} AND date_depense < ${today}::date`,
+    Prisma.sql`${depuis} AND date_sortie < ${today}::date`,
   );
   const report = base + avant.recettes - avant.depenses - avant.sorties;
   const jour = await sumMouvements(
     scope,
-    Prisma.sql`date_recette = ${today}::date`,
-    Prisma.sql`date_depense = ${today}::date`,
-    Prisma.sql`date_sortie = ${today}::date`,
+    Prisma.sql`${depuis} AND date_recette >= ${today}::date`,
+    Prisma.sql`${depuis} AND date_depense >= ${today}::date`,
+    Prisma.sql`${depuis} AND date_sortie >= ${today}::date`,
   );
   return { date: today, report, ...jour, solde: report + jour.recettes - jour.depenses - jour.sorties };
 }

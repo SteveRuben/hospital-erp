@@ -461,31 +461,71 @@ router.post('/mouvements/:id/rejeter', authenticate, authorize('admin'), async (
 });
 
 // === DISPENSATIONS ===
+/**
+ * Takes `quantite` units of a drug from stock, earliest expiry first and
+ * across batches, inside the caller's transaction. Batches are locked, so two
+ * concurrent dispensings cannot both take the last units. Returns null when
+ * done, or the quantity available when there is not enough (nothing taken).
+ */
+async function takeFromStock(tx: Prisma.TransactionClient, medicamentId: number, quantite: number): Promise<number | null> {
+  const lots = await tx.$queryRaw<Array<{ id: number; quantite: number }>>`
+    SELECT id, quantite FROM stock
+    WHERE medicament_id = ${medicamentId} AND quantite > 0
+    ORDER BY date_expiration ASC NULLS LAST, date_entree ASC, id ASC
+    FOR UPDATE`;
+  const disponible = lots.reduce((sum, l) => sum + Number(l.quantite), 0);
+  if (disponible < quantite) return disponible;
+  let reste = quantite;
+  for (const lot of lots) {
+    if (reste === 0) break;
+    const pris = Math.min(reste, Number(lot.quantite));
+    await tx.$executeRaw`UPDATE stock SET quantite = quantite - ${pris} WHERE id = ${lot.id}`;
+    reste -= pris;
+  }
+  return null;
+}
+
 router.post('/dispensations', authenticate, authorize(...DISPENSE), requirePatientAccess, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { patient_id, prescription_id, medicament_id, quantite_delivree, notes } = req.body;
+    const { patient_id, prescription_id, notes } = req.body;
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
-    const created = await prisma.dispensation.create({
-      data: {
-        patientId: patient_id ?? null,
-        prescriptionId: n(prescription_id) as number | null,
-        medicamentId: medicament_id ?? null,
-        quantiteDelivree: quantite_delivree ?? null,
-        dispenseurId: req.user!.id,
-        notes: n(notes) as string | null,
-      },
+    const medicament_id = Number(req.body.medicament_id);
+    const quantite_delivree = Number(req.body.quantite_delivree);
+    if (!Number.isInteger(medicament_id) || medicament_id <= 0 || !Number.isInteger(quantite_delivree) || quantite_delivree <= 0) {
+      res.status(400).json({ error: 'Médicament et quantité (entier positif) requis' });
+      return;
+    }
+    // Stock, dispensation and movement in one transaction. Before, a quantity
+    // larger than any single batch was recorded and billed while the stock
+    // stayed unchanged.
+    const created = await prisma.$transaction(async (tx) => {
+      const insuffisant = await takeFromStock(tx, medicament_id, quantite_delivree);
+      if (insuffisant !== null) return { insuffisant } as const;
+      const dispensation = await tx.dispensation.create({
+        data: {
+          patientId: patient_id ?? null,
+          prescriptionId: n(prescription_id) as number | null,
+          medicamentId: medicament_id,
+          quantiteDelivree: quantite_delivree,
+          dispenseurId: req.user!.id,
+          notes: n(notes) as string | null,
+        },
+      });
+      await tx.stockMouvement.create({
+        data: {
+          medicamentId: medicament_id,
+          typeMouvement: 'sortie',
+          quantite: quantite_delivree,
+          motif: `Dispensation patient #${patient_id}`,
+          userId: req.user!.id,
+        },
+      });
+      return dispensation;
     });
-    // Decrease stock — keep raw SQL for the LIMIT 1 + conditional decrement
-    await prisma.$executeRaw`UPDATE stock SET quantite = quantite - ${quantite_delivree} WHERE id = (SELECT id FROM stock WHERE medicament_id = ${medicament_id} AND quantite >= ${quantite_delivree} LIMIT 1)`;
-    await prisma.stockMouvement.create({
-      data: {
-        medicamentId: medicament_id ?? null,
-        typeMouvement: 'sortie',
-        quantite: quantite_delivree,
-        motif: `Dispensation patient #${patient_id}`,
-        userId: req.user!.id,
-      },
-    });
+    if ('insuffisant' in created) {
+      res.status(409).json({ error: `Stock insuffisant : ${created.insuffisant} disponible(s), ${quantite_delivree} demandé(s)`, code: 'STOCK_INSUFFISANT', disponible: created.insuffisant });
+      return;
+    }
     await checkLowStockAndNotify(medicament_id);
     if (patient_id) {
       const medPrice = await prisma.medicament.findUnique({ where: { id: Number(medicament_id) }, select: { prixUnitaire: true } });
@@ -591,18 +631,10 @@ router.post('/vente', authenticate, authorize(...STOCK_WRITE), requirePatientAcc
         const montant = prix * quantite;
         totalVente += montant;
 
-        // Decrement stock (FIFO — oldest lot first)
-        const updated = await tx.$executeRaw`
-          UPDATE stock SET quantite = quantite - ${Number(quantite)}
-          WHERE id = (
-            SELECT id FROM stock
-            WHERE medicament_id = ${Number(medicament_id)} AND quantite >= ${Number(quantite)}
-            ORDER BY date_expiration ASC NULLS LAST, date_entree ASC
-            LIMIT 1
-          )
-        `;
-        if (updated === 0) {
-          throw new Error(`Stock insuffisant pour le médicament #${medicament_id}`);
+        // Earliest expiry first, across batches.
+        const insuffisant = await takeFromStock(tx, Number(medicament_id), Number(quantite));
+        if (insuffisant !== null) {
+          throw new Error(`Stock insuffisant pour ${med.nom} : ${insuffisant} disponible(s), ${quantite} demandé(s)`);
         }
 
         const mouvement = await tx.stockMouvement.create({
