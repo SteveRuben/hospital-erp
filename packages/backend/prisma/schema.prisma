@@ -1453,3 +1453,13 @@ model ParcoursPatient {
   @@index([dateEntree(sort: Desc)])
   @@map("parcours_patient")
 }
+/// Online booking funnel: counters per day and step (accueil, creneau,
+/// code_demande, confirme). No personal data.
+model PortailFunnel {
+  jour  DateTime @db.Date
+  etape String   @db.VarChar(32)
+  total Int      @default(0)
+
+  @@id([jour, etape])
+  @@map("portail_funnel")
+}

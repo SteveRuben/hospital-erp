@@ -13,6 +13,11 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import path from 'path';
+import fs from 'fs';
+import { HOSPITAL_TZ, hospitalToday } from './config/timezone.js';
+import { loadPublicProfile } from './services/public-profile.js';
+import { nextOpenSlot } from './services/portal-availability.js';
+import { PUBLIC_PATHS, renderPublicHtml, robotsTxt, sitemapXml, llmsTxt } from './services/seo.js';
 import { fileURLToPath } from 'url';
 import { enforceHttps, sanitizeInput, globalRateLimit, authRateLimit, validateContentType, errorHandler } from './middleware/security.js';
 import { runWithRequestContext } from './services/request-context.js';
@@ -259,7 +264,36 @@ app.get('/api/health', async (_req, res) => {
 
 // Serve frontend static files in production
 const frontendPath = path.resolve(__dirname, '../../frontend/dist');
-app.use(express.static(frontendPath));
+
+// What search engines and AI agents read (services/seo.ts).
+const publicBase = (req: express.Request): string => {
+  const configured = (process.env.PUBLIC_URL || process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/+$/, '');
+  return configured || `${req.protocol}://${req.get('host')}`;
+};
+const seoInputs = async () => {
+  const [profile, next] = await Promise.all([loadPublicProfile(), nextOpenSlot().catch(() => null)]);
+  return { profile, next };
+};
+app.get('/robots.txt', (req, res) => { res.type('text/plain').send(robotsTxt(publicBase(req))); });
+app.get('/sitemap.xml', (req, res) => { res.type('application/xml').send(sitemapXml(publicBase(req), hospitalToday())); });
+app.get('/llms.txt', async (req, res) => {
+  try {
+    const { profile, next } = await seoInputs();
+    res.set('Cache-Control', 'public, max-age=300').type('text/plain; charset=utf-8').send(llmsTxt(publicBase(req), profile, next, HOSPITAL_TZ));
+  } catch { res.status(503).type('text/plain').send('Indisponible'); }
+});
+
+// The page shell, read once. Tests and dev runs without a build get a minimal one.
+let shell: string | null = null;
+const pageShell = (): string => {
+  if (shell) return shell;
+  try { shell = fs.readFileSync(path.join(frontendPath, 'index.html'), 'utf-8'); }
+  catch { return '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Hospital ERP</title></head><body><div id="root"></div></body></html>'; }
+  return shell;
+};
+
+// index: false — "/" must reach the handler below, not the bare shell.
+app.use(express.static(frontendPath, { index: false }));
 
 // SPA fallback — all non-API, non-asset routes serve index.html
 app.get('*', (req, res) => {
@@ -272,7 +306,16 @@ app.get('*', (req, res) => {
     res.status(404).end();
     return;
   }
-  res.sendFile(path.join(frontendPath, 'index.html'));
+  if ((PUBLIC_PATHS as readonly string[]).includes(req.path)) {
+    seoInputs()
+      .then(({ profile, next }) => {
+        res.set('Cache-Control', 'no-cache').type('html').send(renderPublicHtml(pageShell(), req.path, publicBase(req), profile, next));
+      })
+      .catch(() => { res.type('html').send(pageShell()); });
+    return;
+  }
+  // Staff app, sign-in and the rest: never in search results.
+  res.set('X-Robots-Tag', 'noindex, nofollow').type('html').send(pageShell());
 });
 
 // Global error handler (catches unhandled errors from asyncHandler)

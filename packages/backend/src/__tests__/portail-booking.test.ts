@@ -134,3 +134,20 @@ describe('booking from the portal', () => {
     expect(created).toHaveLength(0);
   });
 });
+
+describe('booking funnel routes', () => {
+  it('refuses a step it does not know, and confirmations from the browser', async () => {
+    expect((await request(app).post('/api/portail/funnel').send({ etape: 'inconnu' })).status).toBe(400);
+    expect((await request(app).post('/api/portail/funnel').send({ etape: 'confirme' })).status).toBe(400);
+    expect((await request(app).post('/api/portail/funnel').send({ etape: 'accueil' })).status).toBe(204);
+  });
+
+  it('the report is not public', async () => {
+    expect((await request(app).get('/api/portail/funnel')).status).toBe(401);
+  });
+
+  it('counting a confirmation does not get in the way of the booking', async () => {
+    const token = await portalToken();
+    expect((await book(token, '2030-03-04T10:30')).status).toBe(201);
+  });
+});

@@ -11,6 +11,7 @@ import { invalidateSessionTimeoutCache } from '../services/session.js';
 import { validateUpload } from '../middleware/upload-validation.js';
 import { logAudit } from '../services/audit.js';
 import { HOSPITAL_TZ } from '../config/timezone.js';
+import { clearPublicProfileCache } from '../services/public-profile.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const brandingUploadDir = path.resolve(__dirname, '../../uploads/branding');
@@ -32,6 +33,8 @@ const logoUpload = multer({
 const VALID_THEMES = ['cds-blue', 'medical-green', 'royal-purple', 'coral', 'teal', 'slate'] as const;
 
 const router = Router();
+// The public front page shows names, contact and services: refresh it after a change.
+router.use((req, res, next) => { if (req.method !== 'GET') res.on('finish', clearPublicProfileCache); next(); });
 
 /**
  * Public branding endpoint — no auth. Used by the login page and the app
@@ -40,7 +43,7 @@ const router = Router();
  */
 router.get('/branding', asyncHandler(async (_req, res) => {
   const rows = await prisma.setting.findMany({
-    where: { cle: { in: ['nom_etablissement', 'logo_url', 'theme', 'code_pays', 'devise'] } },
+    where: { cle: { in: ['nom_etablissement', 'logo_url', 'theme', 'code_pays', 'devise', 'adresse_etablissement', 'ville_etablissement', 'telephone_etablissement', 'email_etablissement'] } },
     select: { cle: true, valeur: true },
   });
   const map: Record<string, string> = {};
@@ -55,6 +58,11 @@ router.get('/branding', asyncHandler(async (_req, res) => {
     devise: map.devise || 'XOF',
     // Hospital time zone: screens show dates in it, whatever the device's zone.
     timezone: HOSPITAL_TZ,
+    // Public contact details, shown on the front page.
+    adresse: map.adresse_etablissement || '',
+    ville: map.ville_etablissement || '',
+    telephone: map.telephone_etablissement || '',
+    email: map.email_etablissement || '',
   });
 }));
 
