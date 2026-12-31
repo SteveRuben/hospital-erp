@@ -1,0 +1,80 @@
+# Production uptime monitor.
+#
+# Every 10 minutes, calls /api/health (which also pings the database).
+# Down = 3 failed tries, 45 s apart, so a sleeping app waking up or a
+# blip does not raise an alarm. When down, opens one GitHub issue labelled
+# "production-down" (GitHub emails the repo owner) and fails the run; when
+# back up, comments and closes it.
+#
+# Override the address with the repository variable UPTIME_URL
+# (Settings > Secrets and variables > Actions > Variables).
+# GitHub may delay scheduled runs by a few minutes, and disables them after
+# 60 days without any commit in the repository.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      URL: ${{ vars.UPTIME_URL || 'https://hospital-erp-production-d9e3.up.railway.app/api/health' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      LABEL: production-down
+    steps:
+      - name: Check health
+        id: health
+        run: |
+          status=down
+          for attempt in 1 2 3; do
+            code=$(curl -s -o body.txt -w '%{http_code}' --max-time 60 "$URL" || echo 000)
+            echo "attempt $attempt: HTTP $code"
+            if [ "$code" = "200" ]; then status=up; break; fi
+            [ "$attempt" -lt 3 ] && sleep 45
+          done
+          {
+            echo "status=$status"
+            echo "code=$code"
+            # First 300 characters of the last answer, for the issue (no secrets in /api/health).
+            echo "body<<EOF"
+            head -c 300 body.txt 2>/dev/null | tr -d '\r'
+            echo
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open or update the incident
+        if: steps.health.outputs.status == 'down'
+        env:
+          CODE: ${{ steps.health.outputs.code }}
+          BODY: ${{ steps.health.outputs.body }}
+        run: |
+          gh label create "$LABEL" --color B60205 --description "Production health check failing" 2>/dev/null || true
+          now=$(date -u '+%Y-%m-%d %H:%M UTC')
+          open=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
+          if [ -z "$open" ]; then
+            gh issue create --label "$LABEL" --title "Production down: health check failing" --body "$(printf 'Since %s, %s answers HTTP %s (3 tries, 45 s apart).\n\nLast answer:\n```\n%s\n```\n\nThis issue closes itself when the check passes again.' "$now" "$URL" "$CODE" "$BODY")"
+          else
+            echo "Incident #$open already open; still down at $now (HTTP $CODE)."
+          fi
+          exit 1
+
+      - name: Close the incident
+        if: steps.health.outputs.status == 'up'
+        run: |
+          open=$(gh issue list --label "$LABEL" --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "Back up at $(date -u '+%Y-%m-%d %H:%M UTC') (HTTP 200)."
+            gh issue close "$open"
+          fi
