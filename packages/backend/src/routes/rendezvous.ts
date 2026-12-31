@@ -6,7 +6,7 @@ import { Prisma, RendezVousStatut, Priorite } from '@prisma/client';
 import { patientAccessScope, canAccessPatient } from '../services/access-control.js';
 import { scopePatientSql } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
-import { checkMedecinAvailability } from '../services/medecin-availability.js';
+import { checkMedecinAvailability, findRdvConflict } from '../services/medecin-availability.js';
 import { hospitalToday, localDay } from '../config/timezone.js';
 
 const router = Router();
@@ -115,6 +115,11 @@ router.post('/', authenticate, authorize('admin', 'medecin', 'reception'), valid
       res.status(400).json({ error: `Médecin indisponible à ce créneau. ${dispo.reason ?? ''}`.trim(), code: 'MEDECIN_INDISPONIBLE' });
       return;
     }
+    const conflit = await findRdvConflict(Number(medecin_id), new Date(date_rdv));
+    if (conflit) {
+      res.status(409).json({ error: 'Ce médecin a déjà un rendez-vous à ce créneau', code: 'CRENEAU_PRIS', conflit_id: conflit.id });
+      return;
+    }
 
     const created = await prisma.rendezVous.create({
       data: {
@@ -145,6 +150,11 @@ router.put('/:id', authenticate, authorize('admin', 'medecin', 'reception'), asy
       const dispo = await checkMedecinAvailability(Number(medecin_id), new Date(date_rdv));
       if (!dispo.available) {
         res.status(400).json({ error: `Médecin indisponible à ce créneau. ${dispo.reason ?? ''}`.trim(), code: 'MEDECIN_INDISPONIBLE' });
+        return;
+      }
+      const conflit = await findRdvConflict(Number(medecin_id), new Date(date_rdv), id);
+      if (conflit) {
+        res.status(409).json({ error: 'Ce médecin a déjà un rendez-vous à ce créneau', code: 'CRENEAU_PRIS', conflit_id: conflit.id });
         return;
       }
     }

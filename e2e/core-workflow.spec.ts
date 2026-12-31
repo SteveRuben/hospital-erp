@@ -172,8 +172,6 @@ test('a payment taken after closing counts towards the next closing', async () =
   expect(after.solde).toBe(counted + 1000);
 });
 
-// ── Browser: each role opens its page and sees the patient ─────────────────
-
 async function browserSignIn(page: Page, user: string) {
   await page.goto(`${BASE}/login`);
   await page.locator('input.form-input').first().fill(user);
@@ -181,6 +179,117 @@ async function browserSignIn(page: Page, user: string) {
   await page.locator('button.login-submit').click();
   await page.waitForURL(u => !u.pathname.startsWith('/login'), { timeout: 15000 });
 }
+
+// ── Appointments ────────────────────────────────────────────────────────────
+
+/** A Monday at least a week ahead, as YYYY-MM-DD. */
+function nextMonday(): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + 7 + ((8 - d.getUTCDay()) % 7 || 7));
+  return d.toISOString().slice(0, 10);
+}
+const MONDAY = nextMonday();
+
+test("the doctor publishes Monday hours; reception sees the free slots", async () => {
+  const medecins = await ok<Array<{ id: number; nom: string }>>(await api.admin!.get('/api/medecins'));
+  ids.doctor = medecins.find(m => m.nom === 'Martin')!.id;
+  await ok(await api['dr.martin']!.put(`/api/medecin-agenda/${ids.doctor}/disponibilites`, { data: [{ jour_semaine: 1, heure_debut: '08:00', heure_fin: '12:00' }] }));
+  const free = await ok<{ creneaux: string[] }>(await api.reception1!.get(`/api/medecin-agenda/${ids.doctor}/creneaux?date=${MONDAY}`));
+  expect(free.creneaux).toEqual(expect.arrayContaining(['08:00', '10:30', '11:30']));
+  expect(free.creneaux).not.toContain('12:00');
+});
+
+test('reception books Monday 10:30: stored in hospital time, the slot is taken', async () => {
+  const rdv = await ok(await api.reception1!.post('/api/rendezvous', { data: { patient_id: ids.patient, medecin_id: ids.doctor, service_id: ids.service, date_rdv: `${MONDAY}T10:30`, motif: 'Contrôle paludisme' } }), 201);
+  ids.rdv = rdv.id;
+  expect(rdv.date_rdv, '10:30 at UTC+1').toBe(`${MONDAY}T09:30:00.000Z`);
+  const free = await ok<{ creneaux: string[] }>(await api.reception1!.get(`/api/medecin-agenda/${ids.doctor}/creneaux?date=${MONDAY}`));
+  expect(free.creneaux).not.toContain('10:30');
+});
+
+test('the same doctor cannot be booked twice at the same time', async () => {
+  const other = await ok(await api.reception1!.post('/api/patients', { data: { nom: `DOUBLON${RUN}`, prenom: 'Ama', sexe: 'F', age_estime: 25 } }), 201);
+  ids.other = other.id;
+  for (const time of ['10:30', '10:45']) {
+    const res = await api.reception1!.post('/api/rendezvous', { data: { patient_id: ids.other, medecin_id: ids.doctor, date_rdv: `${MONDAY}T${time}` } });
+    expect(res.status(), `${time} overlaps 10:30`).toBe(409);
+  }
+  await ok(await api.reception1!.post('/api/rendezvous', { data: { patient_id: ids.other, medecin_id: ids.doctor, date_rdv: `${MONDAY}T11:00` } }), 201);
+});
+
+test("a booking outside the doctor's hours is refused", async () => {
+  const res = await api.reception1!.post('/api/rendezvous', { data: { patient_id: ids.other, medecin_id: ids.doctor, date_rdv: `${MONDAY}T15:00` } });
+  expect(res.status()).toBe(400);
+});
+
+test('moving an appointment onto a taken slot is refused', async () => {
+  const res = await api.reception1!.put(`/api/rendezvous/${ids.rdv}`, { data: { patient_id: ids.patient, medecin_id: ids.doctor, date_rdv: `${MONDAY}T11:00` } });
+  expect(res.status(), '11:00 is the other booking').toBe(409);
+  // Keeping its own time is not a conflict with itself.
+  await ok(await api.reception1!.put(`/api/rendezvous/${ids.rdv}`, { data: { patient_id: ids.patient, medecin_id: ids.doctor, date_rdv: `${MONDAY}T10:30`, motif: 'Contrôle paludisme' } }));
+});
+
+test('an appointment goes planned → confirmed → in progress → done, and not back', async () => {
+  await ok(await api.reception1!.put(`/api/rendezvous/${ids.rdv}/statut`, { data: { statut: 'confirme' } }));
+  await ok(await api['dr.martin']!.put(`/api/rendezvous/${ids.rdv}/statut`, { data: { statut: 'en_cours' } }));
+  await ok(await api['dr.martin']!.put(`/api/rendezvous/${ids.rdv}/statut`, { data: { statut: 'termine' } }));
+  expect((await api['dr.martin']!.put(`/api/rendezvous/${ids.rdv}/statut`, { data: { statut: 'planifie' } })).status()).toBe(400);
+});
+
+// ── Admissions ──────────────────────────────────────────────────────────────
+
+test('the doctor admits the patient to a free bed; the bed is occupied', async () => {
+  await ok(await api.admin!.put(`/api/services/${ids.service}`, { data: { prix: 15000 } }));
+  const ward = await ok(await api.admin!.post('/api/lits/pavillons', { data: { nom: `Pavillon ${RUN}`, service_id: ids.service, capacite: 2 } }), 201);
+  const bed = await ok(await api.admin!.post('/api/lits', { data: { pavillon_id: ward.id, numero: `${RUN}-1`, type_lit: 'standard' } }), 201);
+  ids.bed = bed.id;
+  const stay = await ok(await api['dr.martin']!.post('/api/lits/hospitalisations', { data: { patient_id: ids.patient, lit_id: ids.bed, medecin_id: ids.doctor, service_id: ids.service, motif: 'Paludisme grave' } }), 201);
+  ids.stay = stay.id;
+  const beds = await ok<Array<{ id: number; statut: string }>>(await api.admin!.get('/api/lits'));
+  expect(beds.find(b => b.id === ids.bed)?.statut).toBe('occupe');
+});
+
+test('a second patient cannot take an occupied bed', async () => {
+  const res = await api['dr.martin']!.post('/api/lits/hospitalisations', { data: { patient_id: ids.other, lit_id: ids.bed, service_id: ids.service, motif: 'Même lit' } });
+  expect(res.status()).toBe(409);
+});
+
+test('a patient already in hospital cannot be admitted again', async () => {
+  const res = await api['dr.martin']!.post('/api/lits/hospitalisations', { data: { patient_id: ids.patient, service_id: ids.service, motif: 'Deux fois' } });
+  expect(res.status()).toBe(409);
+});
+
+test('browser: the doctor sees the patient on the beds page', async ({ page }) => {
+  const crashes: string[] = [];
+  page.on('pageerror', e => crashes.push(e.message));
+  await browserSignIn(page, 'dr.martin');
+  await page.goto(`${BASE}/app/lits`);
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('tab').nth(1).click(); // admissions tab
+  await expect(page.getByText(PATIENT.nom).first()).toBeVisible();
+  expect(await page.locator('body').innerText()).not.toMatch(/Invalid Date|NaN/);
+  expect(crashes).toEqual([]);
+});
+
+test('discharge frees the bed and bills the night', async () => {
+  const out = await ok(await api['dr.martin']!.put(`/api/lits/hospitalisations/${ids.stay}/sortie`, { data: {} }));
+  expect(out.statut).toBe('sortie');
+  const beds = await ok<Array<{ id: number; statut: string }>>(await api.admin!.get('/api/lits'));
+  expect(beds.find(b => b.id === ids.bed)?.statut).toBe('disponible');
+  // Billing runs just after the answer.
+  await expect.poll(async () => {
+    const recettes = await ok<Array<{ patient_id: number | null; montant: string | number; source_kind?: string }>>(await api.comptable1!.get('/api/finances/recettes'));
+    return recettes.filter(r => r.patient_id === ids.patient && r.source_kind === 'hospitalisation').map(r => Number(r.montant));
+  }, { timeout: 5000 }).toEqual([15000]);
+});
+
+test('a second discharge is refused', async () => {
+  const res = await api['dr.martin']!.put(`/api/lits/hospitalisations/${ids.stay}/sortie`, { data: {} });
+  expect(res.status()).toBe(409);
+});
+
+// ── Browser: each role opens its page and sees the patient ─────────────────
+
 
 const NEXT = { nom: `ATTENTE${RUN}`, prenom: 'Koffi' }; // still waiting: the queue page shows only those
 

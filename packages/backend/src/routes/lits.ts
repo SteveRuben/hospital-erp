@@ -132,21 +132,40 @@ router.post('/hospitalisations', authenticate, authorize('admin', 'medecin'), as
   try {
     const { patient_id, lit_id, medecin_id, service_id, motif, notes } = req.body;
     const n = (v: unknown) => (v === '' || v === undefined) ? null : v;
-    const created = await prisma.$transaction(async (tx) => {
-      if (lit_id) {
-        await tx.lit.update({ where: { id: Number(lit_id) }, data: { statut: LitStatut.occupe } });
-      }
-      return tx.hospitalisation.create({
-        data: {
-          patientId: Number(patient_id),
-          litId: n(lit_id) as number | null,
-          medecinId: n(medecin_id) as number | null,
-          serviceId: n(service_id) as number | null,
-          motif: n(motif) as string | null,
-          notes: n(notes) as string | null,
-        },
+    if (!Number.isInteger(Number(patient_id)) || Number(patient_id) <= 0) {
+      res.status(400).json({ error: 'Patient requis' });
+      return;
+    }
+    // Before, a bed already taken was handed to a second patient (and freed
+    // when the first left), and a patient in hospital could be admitted again.
+    class Refus extends Error { constructor(public code: string, msg: string) { super(msg); } }
+    let created;
+    try {
+      created = await prisma.$transaction(async (tx) => {
+        // Lock the patient's row so two admissions of the same patient cannot both pass.
+        await tx.$queryRaw`SELECT id FROM patients WHERE id = ${Number(patient_id)} FOR UPDATE`;
+        const deja = await tx.hospitalisation.findFirst({ where: { patientId: Number(patient_id), statut: HospitalisationStatut.active }, select: { id: true } });
+        if (deja) throw new Refus('DEJA_HOSPITALISE', 'Ce patient est déjà hospitalisé');
+        if (lit_id) {
+          // Takes the bed only if it is free: a concurrent admission gets 0 rows.
+          const pris = await tx.lit.updateMany({ where: { id: Number(lit_id), statut: LitStatut.disponible }, data: { statut: LitStatut.occupe } });
+          if (pris.count === 0) throw new Refus('LIT_INDISPONIBLE', "Ce lit n'est pas disponible");
+        }
+        return tx.hospitalisation.create({
+          data: {
+            patientId: Number(patient_id),
+            litId: n(lit_id) as number | null,
+            medecinId: n(medecin_id) as number | null,
+            serviceId: n(service_id) as number | null,
+            motif: n(motif) as string | null,
+            notes: n(notes) as string | null,
+          },
+        });
       });
-    });
+    } catch (e) {
+      if (e instanceof Refus) { res.status(409).json({ error: e.message, code: e.code }); return; }
+      throw e;
+    }
 
     // Notify admins + the assigned medecin (via name match — same pattern as
     // access-control.canAccessPatient). Best-effort, must not block admission.
@@ -188,23 +207,30 @@ router.put('/hospitalisations/:id/sortie', authenticate, authorize('admin', 'med
     const id = Number(req.params.id);
     const hosp = await prisma.hospitalisation.findUnique({ where: { id }, select: { id: true, litId: true, statut: true, patientId: true, serviceId: true, dateAdmission: true } });
     if (!hosp) { res.status(404).json({ error: 'Non trouvé' }); return; }
+    // A repeat discharge used to pass (same-status transitions are allowed)
+    // and overwrite the discharge date.
+    if (hosp.statut !== HospitalisationStatut.active) {
+      res.status(409).json({ error: 'Cette hospitalisation est déjà clôturée', code: 'DEJA_SORTI' });
+      return;
+    }
     try { assertTransition('hospitalisation', hosp.statut, HospitalisationStatut.sortie); }
     catch (e) {
       if (e instanceof WorkflowError) { res.status(400).json({ error: e.message }); return; }
       throw e;
     }
     const updated = await prisma.$transaction(async (tx) => {
+      // Only the request that actually closes the stay goes on (concurrent double click).
+      const closed = await tx.hospitalisation.updateMany({ where: { id, statut: HospitalisationStatut.active }, data: { statut: HospitalisationStatut.sortie, dateSortie: new Date() } });
+      if (closed.count === 0) return null;
       if (hosp.litId) {
         // occupe → disponible is the canonical discharge transition.
         // If the bed had been re-flagged (maintenance/reserve) in the
         // meantime we still release it because the patient is gone.
         await tx.lit.update({ where: { id: hosp.litId }, data: { statut: LitStatut.disponible } });
       }
-      return tx.hospitalisation.update({
-        where: { id },
-        data: { statut: HospitalisationStatut.sortie, dateSortie: new Date() },
-      });
+      return tx.hospitalisation.findUnique({ where: { id } });
     });
+    if (!updated) { res.status(409).json({ error: 'Cette hospitalisation est déjà clôturée', code: 'DEJA_SORTI' }); return; }
 
     const nbNuits = Math.max(1, Math.ceil((Date.now() - new Date(hosp.dateAdmission).getTime()) / 86400000));
     let servicePrix = 0;
