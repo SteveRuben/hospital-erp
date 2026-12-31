@@ -58,8 +58,8 @@ export async function openSlotsForDay(date: string, serviceId?: number): Promise
   const notPast = (h: string) => date !== today || h > nowHHMM();
 
   const doctors = await prisma.user.findMany({
-    where: { role: 'medecin', suspended: false, ...(serviceId ? { serviceId } : {}) },
-    select: { id: true, nom: true, prenom: true, specialite: true },
+    where: { role: 'medecin', suspended: false },
+    select: { id: true, nom: true, prenom: true, specialite: true, serviceId: true },
     orderBy: [{ nom: 'asc' }, { id: 'asc' }],
   });
   const withHours = doctors.length === 0 ? [] : await prisma.medecinDisponibilite.findMany({
@@ -69,12 +69,16 @@ export async function openSlotsForDay(date: string, serviceId?: number): Promise
   });
 
   if (withHours.length === 0) {
-    // No published hours in scope: generic half hours, no doctor.
+    // No doctor of the hospital has published hours: generic half hours, no doctor.
     return (await genericSlots(date, serviceId)).filter(notPast)
       .map(heure => ({ heure, medecin_id: null, medecin_nom: null, medecin_prenom: null, specialite: null }));
   }
 
-  const scheduled = doctors.filter(d => withHours.some(w => w.medecinUserId === d.id));
+  // A chosen service: its own doctors, and doctors not assigned to any service
+  // (they see everyone). Never generic times here: those have no doctor, so
+  // no protection against double booking.
+  const scheduled = doctors.filter(d => withHours.some(w => w.medecinUserId === d.id)
+    && (!serviceId || d.serviceId === serviceId || d.serviceId == null));
   const free = await Promise.all(scheduled.map(async d => ({ d, slots: await listFreeSlots(d.id, date) })));
   // The least busy doctor of the day takes a time first: bookings spread out.
   free.sort((a, b) => b.slots.length - a.slots.length);

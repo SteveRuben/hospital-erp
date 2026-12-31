@@ -54,10 +54,21 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+/**
+ * Whether a 401 ends the staff session (sign-in page, "session expired").
+ * Not on the patient portal: there a 401 means a wrong or expired code, and
+ * the portal shows its own message. Before, a patient who mistyped the code
+ * was sent to the staff sign-in page.
+ */
+export function redirectsOn401(url: string | undefined, pagePath: string = typeof window === 'undefined' ? '' : window.location.pathname): boolean {
+  if (pagePath === '/portail' || pagePath.startsWith('/portail/')) return false;
+  return !/^(\/api)?\/portail(\/|$)/.test(url ?? '');
+}
+
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    if (err.response?.status === 401 && redirectsOn401(err.config?.url)) {
       localStorage.removeItem('user');
       window.location.href = '/login?expired=1';
     }
@@ -338,7 +349,7 @@ export const updateMenuItem = (id: number, data: unknown) => api.put(`/habilitat
 export const updateMenuOrder = (items: Array<{ id: number; groupe: string; groupe_ordre: number; ordre: number }>) => api.put('/habilitations/menu-order', { items });
 
 // Branding (public — no auth required, used by login page and app shell)
-export interface Branding { nom_etablissement: string; logo_url: string | null; theme: string; code_pays: string; devise: string; timezone?: string }
+export interface Branding { nom_etablissement: string; logo_url: string | null; theme: string; code_pays: string; devise: string; timezone?: string; adresse?: string; ville?: string; telephone?: string; email?: string }
 export const getBranding = () => api.get<Branding>('/settings/branding');
 export const uploadLogo = (file: File) => {
   const fd = new FormData();

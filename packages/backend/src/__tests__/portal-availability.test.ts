@@ -8,6 +8,7 @@ const doctors = [
   { id: 2, nom: 'Martin', prenom: 'Jean', specialite: 'Médecine générale', serviceId: 11 },
   { id: 3, nom: 'Ngo', prenom: 'Clarisse', specialite: 'Pédiatrie', serviceId: 12 },
   { id: 4, nom: 'Abena', prenom: 'Paul', specialite: null, serviceId: 11 },
+  { id: 5, nom: 'Bell', prenom: 'Rose', specialite: null, serviceId: null },
 ];
 let withHours: number[] = [];
 let free: Record<number, Record<string, string[]>> = {};
@@ -54,12 +55,18 @@ describe('slots of a day', () => {
     expect(slot.medecin_nom).toBe('Abena');
   });
 
-  it('a chosen service only offers its own doctors', async () => {
-    withHours = [2, 3];
-    free = { 2: { [FUTURE]: ['08:00'] }, 3: { [FUTURE]: ['10:00'] } };
+  it('a chosen service offers its own doctors and those not assigned to a service', async () => {
+    withHours = [2, 3, 5];
+    free = { 2: { [FUTURE]: ['08:00'] }, 3: { [FUTURE]: ['10:00'] }, 5: { [FUTURE]: ['11:00'] } };
     const slots = await openSlotsForDay(FUTURE, 12);
-    expect(lastUserWhere).toMatchObject({ role: 'medecin', suspended: false, serviceId: 12 });
-    expect(slots.map(s => [s.heure, s.medecin_id])).toEqual([['10:00', 3]]);
+    expect(lastUserWhere).toMatchObject({ role: 'medecin', suspended: false });
+    expect(slots.map(s => [s.heure, s.medecin_id])).toEqual([['10:00', 3], ['11:00', 5]]);
+  });
+
+  it('a service none of whose doctors works offers nothing, not unguarded generic times', async () => {
+    withHours = [2]; // only a doctor of service 11 has hours
+    free = { 2: { [FUTURE]: ['08:00'] } };
+    expect(await openSlotsForDay(FUTURE, 12)).toEqual([]);
   });
 
   it('with no published hours, keeps the generic half hours without a doctor', async () => {

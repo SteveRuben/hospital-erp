@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useContext, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { useBranding } from '../components/BrandingProvider';
 import { formatMoney } from '../components/format';
 import { intlLocale, t } from '../i18n';
 import { lastMonths, pivotTable, type MonthRow } from '../lib/reports';
+import BookingFunnel from '../components/BookingFunnel';
+import { AuthContext } from '../App';
 
 type Tab = 'finance' | 'activite' | 'patients' | 'labo';
 type Granularity = 'week' | 'month' | 'year';
@@ -85,6 +87,7 @@ function Segmented<T extends string>({ value, options, onChange, label }: { valu
 }
 
 export default function Rapports() {
+  const isAdmin = useContext(AuthContext).user?.role === 'admin';
   const { branding } = useBranding();
   const [tab, setTab] = useState<Tab>('finance');
   const [recettesMens, setRecettesMens] = useState<MonthRow[]>([]);
@@ -224,6 +227,7 @@ export default function Rapports() {
         </div>
       )}
 
+      {tab === 'activite' && isAdmin && <BookingFunnel />}
       {tab === 'activite' && (
         <div className="grid-2">
           <section className="tile tile-padded" aria-labelledby="rep-doctors">
