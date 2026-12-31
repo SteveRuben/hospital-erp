@@ -152,3 +152,21 @@ export async function findRdvConflict(medecinUserId: number, when: Date, exclude
     select: { id: true, dateRdv: true },
   });
 }
+
+/**
+ * True when a write was refused by the database rule against double bookings
+ * (trigger rendez_vous_no_overlap, migration 20261231000000). It catches the
+ * two bookings that arrive at the same instant and both pass findRdvConflict.
+ */
+export function isSlotTakenError(err: unknown): boolean {
+  const seen = new Set<unknown>();
+  const walk = (e: unknown): boolean => {
+    if (!e || typeof e !== 'object' || seen.has(e)) return false;
+    seen.add(e);
+    const o = e as { message?: unknown; code?: unknown; meta?: unknown; cause?: unknown; originalCode?: unknown };
+    if (typeof o.message === 'string' && o.message.includes('CRENEAU_PRIS')) return true;
+    if (o.code === '23P01' || o.originalCode === '23P01') return true;
+    return walk(o.meta) || walk(o.cause);
+  };
+  return walk(err);
+}

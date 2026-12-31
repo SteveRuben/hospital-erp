@@ -222,6 +222,17 @@ test("a booking outside the doctor's hours is refused", async () => {
   expect(res.status()).toBe(400);
 });
 
+test('two desks booking the same slot at the same instant: only one gets it', async () => {
+  // The route checks first and writes after; without a database guard both
+  // requests pass the check before either has written.
+  // Every free slot of the morning (10:30 and 11:00 are booked above).
+  for (const time of ['08:00', '08:30', '09:00', '09:30', '10:00', '11:30']) {
+    const both = await Promise.all([ids.patient, ids.other].map(pid =>
+      api.reception1!.post('/api/rendezvous', { data: { patient_id: pid, medecin_id: ids.doctor, date_rdv: `${MONDAY}T${time}` } })));
+    expect(both.map(r => r.status()).sort(), `${time}: one booking, one refusal`).toEqual([201, 409]);
+  }
+});
+
 test('moving an appointment onto a taken slot is refused', async () => {
   const res = await api.reception1!.put(`/api/rendezvous/${ids.rdv}`, { data: { patient_id: ids.patient, medecin_id: ids.doctor, date_rdv: `${MONDAY}T11:00` } });
   expect(res.status(), '11:00 is the other booking').toBe(409);
