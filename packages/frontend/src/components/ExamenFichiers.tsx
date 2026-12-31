@@ -6,6 +6,7 @@ import {
 import { useConfirm } from './ConfirmDialog';
 import { intlLocale, t } from '../i18n';
 import { labFilePath, openPatientFile } from '../lib/patientFiles';
+import { inTz } from '../lib/hospitalTime';
 
 interface Props {
   examenId: number;
@@ -155,7 +156,7 @@ export default function ExamenFichiers({ examenId, canUpload, variant = 'compact
                       <button type="button" className="link-button" onClick={() => openFile(f.id)}>{f.fichier_nom}</button>
                     </td>
                     <td className="text-muted">{fmtSize(f.fichier_taille)}</td>
-                    <td className="text-muted">{new Date(f.created_at).toLocaleString(intlLocale())}</td>
+                    <td className="text-muted">{new Date(f.created_at).toLocaleString(intlLocale(), inTz())}</td>
                     <td className="files-icon">
                       <button type="button" className="btn-icon" onClick={() => handleDelete(f.id)} title={t('common.delete')} aria-label={t('common.delete')}><i className="bi bi-trash text-danger"></i></button>
                     </td>

@@ -11,6 +11,7 @@ import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import { labStats } from '../lib/labStats';
 import type { Examen } from '../types';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 // Statuts à partir desquels les pièces jointes existent (et sont
 // uploadables). Avant 'analyse' il n'y a logiquement rien à joindre.
@@ -172,7 +173,7 @@ export default function Laboratoire() {
                       )}
                       <p>{ex.type_examen}</p>
                       {doctor && <p className="kanban-meta" title={t('lab.prescriber')}><i className="bi bi-person"></i> {doctor}</p>}
-                      <p className="kanban-meta">{dt ? dt.toLocaleDateString(intlLocale()) : '—'}</p>
+                      <p className="kanban-meta">{dt ? dt.toLocaleDateString(intlLocale(), inTz()) : '—'}</p>
                       {ex.montant != null && Number(ex.montant) > 0 && (
                         <p className="kanban-amount">
                           {money(Number(ex.montant))}
@@ -239,7 +240,7 @@ export default function Laboratoire() {
               const statut = ex.statut ?? 'demande';
               return (
                 <tr key={ex.id}>
-                  <td>{dt ? dt.toLocaleDateString(intlLocale()) : '—'}</td>
+                  <td>{dt ? dt.toLocaleDateString(intlLocale(), inTz()) : '—'}</td>
                   <td>
                     {ex.patient_prenom} {ex.patient_nom}
                     {(ex.priorite === 'urgent' || ex.priorite === 'prioritaire') && <div className="cell-badges"><PriorityBadge priorite={ex.priorite} /></div>}

@@ -10,6 +10,7 @@ import { invalidateCache } from '../services/reference.js';
 import { invalidateSessionTimeoutCache } from '../services/session.js';
 import { validateUpload } from '../middleware/upload-validation.js';
 import { logAudit } from '../services/audit.js';
+import { HOSPITAL_TZ } from '../config/timezone.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const brandingUploadDir = path.resolve(__dirname, '../../uploads/branding');
@@ -52,6 +53,8 @@ router.get('/branding', asyncHandler(async (_req, res) => {
     // money display, so they ship alongside the visual branding payload.
     code_pays: map.code_pays || '',
     devise: map.devise || 'XOF',
+    // Hospital time zone: screens show dates in it, whatever the device's zone.
+    timezone: HOSPITAL_TZ,
   });
 }));
 

@@ -4,10 +4,11 @@ import { getDashboard } from '../services/api';
 import type { DashboardStats } from '../types';
 import { useMoney } from '../components/format';
 import { intlLocale, t } from '../i18n';
+import { inTz, hospitalDay } from '../lib/hospitalTime';
 
 const REFRESH_INTERVAL = 30_000;
 
-const currentMonth = () => new Date().toISOString().slice(0, 7);
+const currentMonth = () => hospitalDay().slice(0, 7);
 
 export default function Dashboard() {
   const formatCurrency = useMoney();
@@ -45,11 +46,11 @@ export default function Dashboard() {
       <div className="page-header">
         <h1 className="page-title">{t('module.dashboard')}</h1>
         <div className="page-header-actions">
-          {lastUpdated && <span className="text-muted text-xs">{t('dash.updated_at')} {lastUpdated.toLocaleTimeString(intlLocale())}</span>}
+          {lastUpdated && <span className="text-muted text-xs">{t('dash.updated_at')} {lastUpdated.toLocaleTimeString(intlLocale(), inTz())}</span>}
           <button className="btn-secondary btn-sm" onClick={() => loadData(true)} disabled={refreshing} title={t('common.refresh')}>
             <i className={`bi ${refreshing ? 'bi-arrow-repeat spin' : 'bi-arrow-clockwise'}`}></i> {t('common.refresh')}
           </button>
-          <span className="text-muted">{new Date().toLocaleDateString(intlLocale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+          <span className="text-muted">{new Date().toLocaleDateString(intlLocale(), inTz({ weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }))}</span>
         </div>
       </div>
       <div className="row g-3 mb-4">

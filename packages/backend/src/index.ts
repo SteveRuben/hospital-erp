@@ -7,6 +7,8 @@
  * a single Node process — no separate websocket service to manage.
  */
 
+// Must stay first: fixes the process time zone before any date is built.
+import { HOSPITAL_TZ } from './config/timezone.js';
 import http from 'http';
 import app from './app.js';
 import initDB from './config/init.js';
@@ -31,7 +33,7 @@ process.on('SIGTERM', () => {
   console.log('[PROCESS] SIGTERM received (deploy or platform restart) — exiting');
   process.exit(0);
 });
-console.log(`[PROCESS] starting pid=${process.pid} version=${process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || 'local'}`);
+console.log(`[PROCESS] starting pid=${process.pid} tz=${HOSPITAL_TZ} version=${process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) || 'local'}`);
 
 const start = async () => {
   try {

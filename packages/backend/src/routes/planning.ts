@@ -3,6 +3,8 @@ import { prisma } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { validate, createPlanningSchema, createBlocageSchema } from '../middleware/validation.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
+import { Prisma } from '@prisma/client';
+import { localDay } from '../config/timezone.js';
 
 const router = Router();
 
@@ -88,14 +90,14 @@ router.get('/creneaux-disponibles', authenticate, asyncHandler(async (req, res) 
   const blocages = await prisma.$queryRaw<Array<{ id: number }>>`
     SELECT id FROM planning_blocages
     WHERE medecin_id = ${medId}
-      AND ${dateStr}::date BETWEEN DATE(date_debut) AND DATE(date_fin)
+      AND ${dateStr}::date BETWEEN ${localDay(Prisma.sql`date_debut`)} AND ${localDay(Prisma.sql`date_fin`)}
   `;
   if (blocages.length > 0) { res.json([]); return; }
 
   const existingRdv = await prisma.$queryRaw<Array<{ date_rdv: Date }>>`
     SELECT date_rdv FROM rendez_vous
     WHERE medecin_id = ${medId}
-      AND DATE(date_rdv) = ${dateStr}::date
+      AND ${localDay(Prisma.sql`date_rdv`)} = ${dateStr}::date
       AND statut NOT IN ('annule', 'absent')
   `;
   const takenSlots = existingRdv.map((r) => {

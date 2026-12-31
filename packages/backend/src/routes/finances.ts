@@ -6,6 +6,7 @@ import { auditCreate, auditDelete } from '../services/audit.js';
 import { facilityScope } from '../services/facility-scope.js';
 import { Prisma } from '@prisma/client';
 import { FINANCE_READ } from '../config/rbac.js';
+import { hospitalToday, hospitalDate, lastDayOfMonth } from '../config/timezone.js';
 
 const router = Router();
 
@@ -47,6 +48,7 @@ router.post('/recettes', authenticate, authorize('admin', 'comptable'), validate
         montant,
         modePaiement: mode_paiement ?? null,
         description: description ?? null,
+        dateRecette: hospitalDate(),
         ...(scope.kind === 'restricted' ? { facilityId: scope.facilityId } : {}),
       },
     });
@@ -102,7 +104,7 @@ router.post('/depenses', authenticate, authorize('admin', 'comptable'), validate
         montant,
         fournisseur: fournisseur ?? null,
         description: description ?? null,
-        dateDepense: date_depense ? new Date(date_depense) : new Date(),
+        dateDepense: date_depense ? new Date(date_depense) : hospitalDate(),
         ...(scope.kind === 'restricted' ? { facilityId: scope.facilityId } : {}),
       },
     });
@@ -159,7 +161,7 @@ router.post('/sorties-fonds', authenticate, authorize('admin', 'comptable'), val
       res.status(400).json({ error: `Solde de caisse insuffisant (${solde} XAF disponibles)` });
       return;
     }
-    const dateSortie = date_sortie ? new Date(date_sortie) : new Date();
+    const dateSortie = date_sortie ? new Date(date_sortie) : hospitalDate();
     const facilityData = scope.kind === 'restricted' ? { facilityId: scope.facilityId } : {};
     // Une sortie qui est une charge crée la dépense liée dans la même transaction.
     const created = await prisma.$transaction(async (tx) => {
@@ -232,7 +234,7 @@ async function sumMouvements(scope: ReturnType<typeof facilityScope>, recetteDat
 // Caisse : report (solde compté à la dernière clôture avant aujourd'hui + mouvements depuis)
 // + mouvements du jour.
 async function computeCaisseJour(scope: ReturnType<typeof facilityScope>) {
-  const today = new Date().toISOString().split('T')[0];
+  const today = hospitalToday();
   const clotureFacility = scope.kind === 'restricted'
     ? Prisma.sql`AND facility_id = ${scope.facilityId}`
     : Prisma.empty;
@@ -327,7 +329,7 @@ router.get('/bilan', authenticate, authorize(...FINANCE_READ), async (req: AuthR
     const year = Number(annee) || new Date().getFullYear();
     const month = Number(mois) || new Date().getMonth() + 1;
     const debut = `${year}-${String(month).padStart(2, '0')}-01`;
-    const fin = new Date(year, month, 0).toISOString().split('T')[0];
+    const fin = lastDayOfMonth(year, month);
     const recettes = await prisma.$queryRaw<Array<{ total: string | number; type_acte: string }>>`
       SELECT COALESCE(SUM(montant), 0) as total, type_acte
       FROM recettes

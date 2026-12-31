@@ -6,6 +6,7 @@ import { useConfirm } from '../components/ConfirmDialog';
 import { StatusBadge } from '../components/StatusBadge';
 import type { Service } from '../types';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 type Tone = 'done' | 'urgent' | 'waiting' | 'progress' | 'neutral';
 const BED_TONE: Record<string, Tone> = { disponible: 'done', occupe: 'urgent', maintenance: 'waiting', reserve: 'progress' };
@@ -117,7 +118,7 @@ export default function Lits() {
                 <td className="fw-600"><Link to={`/app/patients/${h.patient_id}`}>{h.patient_prenom} {h.patient_nom}</Link></td>
                 <td>{h.lit_numero || '-'}</td><td>{h.pavillon_nom || '-'}</td>
                 <td>{h.medecin_nom ? t('common.dr_name', { name: `${h.medecin_prenom ?? ''} ${h.medecin_nom}`.trim() }) : '-'}</td>
-                <td>{h.service_nom || '-'}</td><td>{new Date(h.date_admission).toLocaleDateString(intlLocale())}</td>
+                <td>{h.service_nom || '-'}</td><td>{new Date(h.date_admission).toLocaleDateString(intlLocale(), inTz())}</td>
                 <td className="cell-actions">
                   <button className="btn-ghost btn-sm" onClick={() => handleSortie(h)}><i className="bi bi-box-arrow-right"></i> {t('beds.discharge')}</button>
                   <button className="btn-icon" onClick={() => printResumeSortie(h.id)} title={t('beds.print_summary')} aria-label={t('beds.print_summary')}><i className="bi bi-printer"></i></button>

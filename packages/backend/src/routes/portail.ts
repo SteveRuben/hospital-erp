@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 const router = Router();
 import { validate, requestOtpSchema, verifyOtpSchema, bookRendezVousPortalSchema } from '../middleware/validation.js';
 import { sendSms, sendEmail } from '../services/notification.js';
+import { localDay } from '../config/timezone.js';
 
 // Portal tokens get their own key, derived from JWT_SECRET, and their own
 // audience: a staff token cannot be replayed here and a portal token cannot
@@ -167,7 +168,7 @@ router.get('/creneaux', async (req: Request, res: Response): Promise<void> => {
     const serviceFilter = service_id ? Prisma.sql`AND service_id = ${Number(service_id)}` : Prisma.empty;
     const existing = await prisma.$queryRaw<Array<{ date_rdv: Date }>>`
       SELECT date_rdv FROM rendez_vous
-      WHERE DATE(date_rdv) = ${dateStr}::date
+      WHERE ${localDay(Prisma.sql`date_rdv`)} = ${dateStr}::date
         AND statut NOT IN ('annule', 'absent')
         ${serviceFilter}
     `;

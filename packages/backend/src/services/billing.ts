@@ -21,6 +21,7 @@
 
 import { prisma } from '../config/db.js';
 import { logAudit } from './audit.js';
+import { hospitalDate } from '../config/timezone.js';
 
 export type ActeKind = 'consultation' | 'examen' | 'hospitalisation' | 'pharmacie' | 'dispensation' | 'imagerie' | 'vaccination' | 'paiement';
 
@@ -90,6 +91,7 @@ export async function recordActeRevenue(opts: RecordActeOptions): Promise<number
           montant,
           modePaiement: (opts.modePaiement ?? 'especes').substring(0, 50),
           sourceKind: opts.kind,
+          dateRecette: hospitalDate(),
           sourceId: opts.sourceId,
           description: marker, // lisible pour l'humain ; l'idempotence vient des colonnes
           ...(facilityId != null ? { facilityId } : {}),

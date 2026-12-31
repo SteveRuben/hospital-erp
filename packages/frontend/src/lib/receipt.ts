@@ -1,4 +1,5 @@
 import { intlLocale, t } from '../i18n';
+import { inTz } from './hospitalTime';
 
 /**
  * Printable payment receipt. Opened with window.open('') it shares the app's
@@ -42,7 +43,7 @@ td{padding:0.5rem;border-bottom:1px solid #e0e0e0}.r{text-align:right}
 .paid{color:#0e6027}.due{color:#a2191f;font-weight:600}
 @media print{body{margin:0}}</style></head><body>
 <div class="header"><div><h1>${e(facilityName)}</h1><p>${e(t('receipt.number', { n: numero, total: n }))}</p><p>${e(t('receipt.invoice', { numero: facture.numero }))}</p></div>
-<div class="r"><p>${e(t('receipt.date', { date: new Date(paiement.date_paiement).toLocaleString(intlLocale()) }))}</p>
+<div class="r"><p>${e(t('receipt.date', { date: new Date(paiement.date_paiement).toLocaleString(intlLocale(), inTz()) }))}</p>
 <p>${e(t('receipt.patient', { name: `${facture.patient_prenom ?? ''} ${facture.patient_nom ?? ''}`.trim() }))}</p></div></div>
 <div class="amount">${e(money(Number(paiement.montant)))}</div>
 <table><tbody>
@@ -57,5 +58,5 @@ ${paiement.notes ? `<tr><td><strong>${e(t('receipt.notes'))}</strong></td><td>${
 <tr><td><strong>${e(t('receipt.due'))}</strong></td><td class="r ${reste > 0 ? 'due' : 'paid'}">${e(money(reste))}</td></tr>
 </tbody></table>
 <p style="text-align:center;margin-top:1rem"><span class="badge ${reste <= 0 ? 'badge-paid' : 'badge-partial'}">${e(reste <= 0 ? t('receipt.settled') : t('receipt.partial'))}</span></p>
-<div class="footer"><p>${e(t('receipt.footer', { name: facilityName, date: new Date().toLocaleString(intlLocale()) }))}</p></div></body></html>`;
+<div class="footer"><p>${e(t('receipt.footer', { name: facilityName, date: new Date().toLocaleString(intlLocale(), inTz()) }))}</p></div></body></html>`;
 }

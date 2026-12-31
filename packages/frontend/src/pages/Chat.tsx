@@ -13,6 +13,7 @@ import {
 } from '../services/api';
 import { intlLocale, t } from '../i18n';
 import { withIncoming } from '../lib/chatIncoming';
+import { inTz } from '../lib/hospitalTime';
 
 /**
  * Staff chat page. Channels in a left sidebar, messages in the main area,
@@ -223,7 +224,7 @@ export default function Chat() {
                       <div className="chat-bubble">
                         {!mine && <div className="chat-author">{m.author.prenom} {m.author.nom}</div>}
                         <div className="chat-text"><MentionContent content={m.content} mentions={m.mentions} /></div>
-                        <time className="chat-time" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</time>
+                        <time className="chat-time" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(intlLocale(), inTz({ hour: '2-digit', minute: '2-digit' }))}</time>
                       </div>
                       <div className="chat-msg-meta">
                         {m.id === myLastId && mine && others.length > 0 && (

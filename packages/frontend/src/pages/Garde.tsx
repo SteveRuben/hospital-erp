@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import api from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
 import { intlLocale, t } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 interface GardeData {
   user: { id: number; role: string };
@@ -44,7 +45,7 @@ export default function Garde() {
   if (!data) return <div className="table-empty">{t('common.load_error')}</div>;
 
   const name = (p: { patient_prenom: string; patient_nom: string }) => `${p.patient_prenom} ${p.patient_nom}`;
-  const day = (v: string) => new Date(v).toLocaleDateString(intlLocale());
+  const day = (v: string) => new Date(v).toLocaleDateString(intlLocale(), inTz());
   const windowLabel = (h: number) => (h < 24 ? t('garde.hours', { n: h }) : t('garde.days', { n: h / 24 }));
   const alertCount = data.alertes_actives.length;
 
@@ -63,7 +64,7 @@ export default function Garde() {
       </div>
 
       <p className="text-muted page-intro mb-2">
-        {t('garde.since', { date: new Date(data.since).toLocaleString(intlLocale()), n: data.window_hours })}
+        {t('garde.since', { date: new Date(data.since).toLocaleString(intlLocale(), inTz()), n: data.window_hours })}
       </p>
 
       <div className="grid-3 mb-3">
@@ -150,7 +151,7 @@ export default function Garde() {
                     <Link className="fw-600" to={`/app/patients/${h.patient_id}`}>{name(h)}</Link>
                     <StatusBadge tone={EXIT_TONE[h.statut] ?? 'neutral'}>{t(`garde.exit.${h.statut}`)}</StatusBadge>
                   </div>
-                  {h.date_sortie && <div className="text-muted text-small">{new Date(h.date_sortie).toLocaleString(intlLocale())}</div>}
+                  {h.date_sortie && <div className="text-muted text-small">{new Date(h.date_sortie).toLocaleString(intlLocale(), inTz())}</div>}
                 </li>
               ))}
             </ul>

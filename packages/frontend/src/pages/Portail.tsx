@@ -7,6 +7,7 @@ import LocaleSelector from '../components/LocaleSelector';
 import { StatusBadge, type StatusTone } from '../components/StatusBadge';
 import { localISODate } from '../lib/localDate';
 import { slotDateTime, openSlots } from '../lib/portalSlots';
+import { inTz } from '../lib/hospitalTime';
 
 type Step = 'login' | 'otp' | 'dashboard' | 'book';
 type Rdv = { id: number; date_rdv: string; statut: string; motif?: string | null; service_nom?: string | null; medecin_nom?: string | null; medecin_prenom?: string | null };
@@ -166,9 +167,9 @@ export default function Portail() {
                 {rdvs.map(r => (
                   <li key={r.id} className="tile portal-rdv">
                     <div>
-                      <div className="fw-600">{new Date(r.date_rdv).toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+                      <div className="fw-600">{new Date(r.date_rdv).toLocaleDateString(intlLocale(), inTz({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</div>
                       <div className="text-sm text-muted">
-                        {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })} — {r.service_nom || t('portal.consultation')}
+                        {new Date(r.date_rdv).toLocaleTimeString(intlLocale(), inTz({ hour: '2-digit', minute: '2-digit' }))} — {r.service_nom || t('portal.consultation')}
                         {r.medecin_nom ? ` • ${doctorName(r.medecin_prenom, r.medecin_nom)}` : ''}
                       </div>
                       {r.motif && <div className="text-xs text-muted mt-1">{r.motif}</div>}

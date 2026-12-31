@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
 import { getInbox, getUnreadCount, markNotifRead, markAllNotifsRead, deleteNotif, type InboxNotification } from '../services/api';
 import { useTranslation, intlLocale } from '../i18n';
+import { inTz } from '../lib/hospitalTime';
 
 /**
  * Bell-icon dropdown that drives the in-app notification inbox.
@@ -110,7 +111,7 @@ export default function NotificationsBell() {
     if (m < 60) return `il y a ${m} min`;
     const h = Math.floor(m / 60);
     if (h < 24) return `il y a ${h} h`;
-    return new Date(iso).toLocaleDateString(intlLocale());
+    return new Date(iso).toLocaleDateString(intlLocale(), inTz());
   };
 
   return (

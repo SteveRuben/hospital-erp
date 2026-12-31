@@ -9,6 +9,7 @@ import { billPharmacie, billDispensation } from '../services/billing.js';
 import { auditUpdate } from '../services/audit.js';
 import { STOCK_WRITE, DISPENSE } from '../config/rbac.js';
 import { requirePatientAccess } from '../middleware/patient-access.js';
+import { hospitalToday } from '../config/timezone.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
@@ -553,7 +554,7 @@ router.get('/alerts/expirations', authenticate, async (_req: AuthRequest, res: R
       FROM stock s
       JOIN medicaments m ON s.medicament_id = m.id
       WHERE s.date_expiration IS NOT NULL
-        AND s.date_expiration <= CURRENT_DATE + INTERVAL '30 days'
+        AND s.date_expiration <= ${hospitalToday()}::date + INTERVAL '30 days'
         AND s.quantite > 0
       ORDER BY s.date_expiration ASC
     `;
