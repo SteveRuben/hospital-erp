@@ -38,3 +38,66 @@ jobs:
       - name: Test backend
         run: npm test
         working-directory: packages/backend
+
+  # One patient's day end to end (e2e/core-workflow.spec.ts) against a real
+  # Postgres, booted exactly like production: migrate-bootstrap, prisma
+  # migrate deploy, then the server (which seeds the demo accounts). Catches
+  # what the mocked unit tests cannot: migrations, SQL, seeds, and pages that
+  # crash or show "Invalid Date" with real data.
+  e2e-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e
+          POSTGRES_DB: hospital
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U e2e" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://e2e:e2e@localhost:5432/hospital
+      # Throwaway values for this job only.
+      JWT_SECRET: ci-e2e-secret-not-used-anywhere-else-0123456789abcdef
+      PHI_ENCRYPTION_KEY: abababababababababababababababababababababababababababababababab
+      NODE_ENV: development
+      PORT: '5077'
+      FRONTEND_URL: http://localhost:5077
+      E2E_CORE: '1'
+      E2E_BASE_URL: http://localhost:5077
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build (frontend, Prisma client, backend)
+        run: npm run build
+      - name: Boot sequence (as in production)
+        run: |
+          node packages/backend/dist/scripts/migrate-bootstrap.js
+          (cd packages/backend && npx prisma migrate deploy)
+      - name: Start the server
+        run: |
+          nohup node packages/backend/dist/index.js > server.log 2>&1 &
+          for i in $(seq 1 60); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:5077/api/health)" = 200 ] && exit 0
+            sleep 2
+          done
+          cat server.log; exit 1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Core workflow
+        run: npx playwright test e2e/core-workflow.spec.ts --reporter=line
+      - name: Server log and traces on failure
+        if: failure()
+        run: tail -200 server.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: core-workflow-results
+          path: test-results/
+          retention-days: 7
