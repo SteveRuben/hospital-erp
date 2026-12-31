@@ -45,7 +45,8 @@ jobs:
   # what the mocked unit tests cannot: migrations, SQL, seeds, and pages that
   # crash or show "Invalid Date" with real data.
   e2e-core:
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.59 has no Chromium build for ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
       postgres:
