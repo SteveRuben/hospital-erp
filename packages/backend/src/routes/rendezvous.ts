@@ -6,7 +6,7 @@ import { Prisma, RendezVousStatut, Priorite } from '@prisma/client';
 import { patientAccessScope, canAccessPatient } from '../services/access-control.js';
 import { scopePatientSql } from '../services/patient-scope.js';
 import { assertTransition, WorkflowError } from '../services/workflow.js';
-import { checkMedecinAvailability, findRdvConflict } from '../services/medecin-availability.js';
+import { checkMedecinAvailability, findRdvConflict, isSlotTakenError } from '../services/medecin-availability.js';
 import { hospitalToday, localDay } from '../config/timezone.js';
 
 const router = Router();
@@ -135,6 +135,7 @@ router.post('/', authenticate, authorize('admin', 'medecin', 'reception'), valid
 
     res.status(201).json(created);
   } catch (err) {
+    if (isSlotTakenError(err)) { res.status(409).json({ error: 'Ce médecin a déjà un rendez-vous à ce créneau', code: 'CRENEAU_PRIS' }); return; }
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });
@@ -190,6 +191,7 @@ router.put('/:id', authenticate, authorize('admin', 'medecin', 'reception'), asy
       res.status(404).json({ error: 'Rendez-vous non trouvé' });
     }
   } catch (err) {
+    if (isSlotTakenError(err)) { res.status(409).json({ error: 'Ce médecin a déjà un rendez-vous à ce créneau', code: 'CRENEAU_PRIS' }); return; }
     res.status(500).json({ error: 'Erreur serveur' });
   }
 });

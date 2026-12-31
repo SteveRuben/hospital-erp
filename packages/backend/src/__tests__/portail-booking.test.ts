@@ -104,6 +104,23 @@ describe('booking from the portal', () => {
     expect(created).toHaveLength(0);
   });
 
+  it('answers 409, not 500, when the database rule refuses a simultaneous booking', async () => {
+    // Both requests passed the check; the database lets only one write through.
+    overrides['rendezVous.create'] = async () => {
+      throw Object.assign(new Error('CRENEAU_PRIS: le médecin a déjà le rendez-vous 3 à ce créneau'), { code: 'P2010', meta: { code: '23P01' } });
+    };
+    const token = await portalToken();
+    const res = await book(token, '2030-03-04T10:30');
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('CRENEAU_PRIS');
+  });
+
+  it('a database failure that is not a taken slot stays a 500', async () => {
+    overrides['rendezVous.create'] = async () => { throw new Error('connection lost'); };
+    const token = await portalToken();
+    expect((await book(token, '2030-03-04T10:30')).status).toBe(500);
+  });
+
   it('refuses a time in the past', async () => {
     const token = await portalToken();
     const res = await book(token, '2020-01-06T10:30');

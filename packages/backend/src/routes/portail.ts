@@ -9,7 +9,7 @@ const router = Router();
 import { validate, requestOtpSchema, verifyOtpSchema, bookRendezVousPortalSchema } from '../middleware/validation.js';
 import { sendSms, sendEmail } from '../services/notification.js';
 import { localDay } from '../config/timezone.js';
-import { checkMedecinAvailability, findRdvConflict } from '../services/medecin-availability.js';
+import { checkMedecinAvailability, findRdvConflict, isSlotTakenError } from '../services/medecin-availability.js';
 
 // Portal tokens get their own key, derived from JWT_SECRET, and their own
 // audience: a staff token cannot be replayed here and a portal token cannot
@@ -250,7 +250,10 @@ router.post('/rdv', portalAuth, validate(bookRendezVousPortalSchema), async (req
       },
     });
     res.status(201).json(created);
-  } catch (err) { console.error(err); res.status(500).json({ error: 'Erreur serveur' }); }
+  } catch (err) {
+    if (isSlotTakenError(err)) { res.status(409).json({ error: 'Ce créneau vient d\'être pris, choisissez-en un autre', code: 'CRENEAU_PRIS' }); return; }
+    console.error(err); res.status(500).json({ error: 'Erreur serveur' });
+  }
 });
 
 export default router;
